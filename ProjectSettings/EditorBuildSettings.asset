@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Lootopia/Scenes/MainMenu.unity
+    guid: 43865feb78a0e7046ac6b1f583e6b974
+  - enabled: 1
+    path: Assets/Lootopia/Scenes/LootopiaCity.unity
+    guid: 4a95ab4686c7e714fb514c09166335a8
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 8c9cfa26abfee488c85f1582747f6a02
   m_configObjects:

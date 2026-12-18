@@ -1,0 +1,1635 @@
+using System.IO;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.Tilemaps;
+using UnityEngine.UI;
+
+namespace Lootopia.Editor
+{
+    public static class LootopiaSceneBuilder
+    {
+        private const string TilesDir = "Assets/Lootopia/Tiles";
+        private const string PhysicsDir = "Assets/Lootopia/Physics";
+        private const string ArtDir = "Assets/Lootopia/Art/Generated";
+        private const string CityRefDir = "Assets/Lootopia/Art/CityReference";
+        private const string UiRefDir = "Assets/Lootopia/Art/UIReference";
+        private const string UiClickSfxPath = "Assets/Audio/SFX/SFX UI.wav";
+
+        public const int LevelWidth = 160;
+        public const float SidewalkSurfaceY = 1.0f;
+        public const float RoadSurfaceY = -0.50f;
+        public const float GroundSurfaceY = RoadSurfaceY;
+
+        private static readonly string[] RequiredSortingLayers =
+        {
+            "Background",
+            "Midground",
+            "Ground",
+            "Characters",
+            "Foreground"
+        };
+
+        public static void EnsureSortingLayers()
+        {
+            var tagManagerAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset");
+            if (tagManagerAssets == null || tagManagerAssets.Length == 0) return;
+
+            var so = new SerializedObject(tagManagerAssets[0]);
+            var sortingLayersProp = so.FindProperty("m_SortingLayers");
+            if (sortingLayersProp == null || !sortingLayersProp.isArray) return;
+
+            bool changed = false;
+            foreach (string layerName in RequiredSortingLayers)
+            {
+                bool exists = false;
+                for (int i = 0; i < sortingLayersProp.arraySize; i++)
+                {
+                    var elem = sortingLayersProp.GetArrayElementAtIndex(i);
+                    if (elem.FindPropertyRelative("name").stringValue == layerName)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+
+                if (!exists)
+                {
+                    int idx = sortingLayersProp.arraySize;
+                    sortingLayersProp.InsertArrayElementAtIndex(idx);
+                    var newLayer = sortingLayersProp.GetArrayElementAtIndex(idx);
+                    newLayer.FindPropertyRelative("name").stringValue = layerName;
+                    newLayer.FindPropertyRelative("uniqueID").intValue = Mathf.Abs(layerName.GetHashCode()) + idx + 100;
+                    newLayer.FindPropertyRelative("locked").boolValue = false;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssets();
+                Debug.Log("[LootopiaSceneBuilder] Sorting layers ensured: Background, Midground, Ground, Characters, Foreground.");
+            }
+        }
+
+        [MenuItem("Lootopia/8. Configure City Reference Assets")]
+        public static void ConfigureCityReferenceAssets()
+        {
+            if (!Directory.Exists(CityRefDir))
+            {
+                Debug.LogWarning("[LootopiaSceneBuilder] CityReference folder not found: " + CityRefDir);
+                return;
+            }
+
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { CityRefDir });
+            int updated = 0;
+            foreach (string g in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(g);
+                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (imp == null) continue;
+
+                bool isBg = path.Contains("/Background/");
+                bool isGround = path.Contains("/Ground/");
+                bool isBldg = path.Contains("/Buildings/");
+
+                float ppu = isBldg || isGround ? 32f : 24f;
+                TextureWrapMode wrapU = (isBg || isGround) ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.spritePixelsPerUnit = ppu;
+                imp.filterMode = FilterMode.Point;
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.mipmapEnabled = false;
+                imp.anisoLevel = 0;
+                imp.npotScale = TextureImporterNPOTScale.None;
+                imp.maxTextureSize = 2048;
+                imp.alphaIsTransparency = true;
+                imp.wrapModeU = wrapU;
+                imp.wrapModeV = TextureWrapMode.Clamp;
+
+                var settings = new TextureImporterSettings();
+                imp.ReadTextureSettings(settings);
+                settings.spriteAlignment = (int)SpriteAlignment.BottomCenter;
+                if (isBg || isGround)
+                {
+                    settings.spriteMeshType = SpriteMeshType.FullRect;
+                }
+                imp.SetTextureSettings(settings);
+                imp.SaveAndReimport();
+                updated++;
+            }
+
+            Debug.Log($"[LootopiaSceneBuilder] Configured {updated} CityReference textures (Point, Uncompressed, MipMap Off).");
+        }
+
+        [MenuItem("Lootopia/9. Configure UI Reference Assets")]
+        public static void ConfigureUIReferenceAssets()
+        {
+            if (!Directory.Exists(UiRefDir))
+            {
+                Debug.LogWarning("[LootopiaSceneBuilder] UIReference folder not found: " + UiRefDir);
+                return;
+            }
+
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { UiRefDir });
+            int updated = 0;
+            foreach (string g in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(g);
+                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (imp == null) continue;
+
+                string file = Path.GetFileNameWithoutExtension(path);
+                bool isPanelOrCard = file.StartsWith("ui_panel_") || file.StartsWith("ui_card_");
+                bool isWindow = file.StartsWith("ui_window_");
+                bool isHp = file.StartsWith("ui_hp_");
+                bool isSliderTrack = file == "ui_slider_track";
+
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.spritePixelsPerUnit = 100f / 3f; // Exact 3x integer pixel scale on 1920x1080 Canvas (refPPU=100)
+                imp.filterMode = FilterMode.Point;
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.mipmapEnabled = false;
+                imp.anisoLevel = 0;
+                imp.npotScale = TextureImporterNPOTScale.None;
+                imp.maxTextureSize = 512;
+                imp.alphaIsTransparency = true;
+                imp.wrapMode = TextureWrapMode.Clamp;
+
+                if (isPanelOrCard) imp.spriteBorder = new Vector4(8f, 8f, 8f, 8f);
+                else if (isWindow) imp.spriteBorder = new Vector4(8f, 8f, 8f, 16f);
+                else if (isHp) imp.spriteBorder = new Vector4(4f, 2f, 4f, 2f);
+                else if (isSliderTrack) imp.spriteBorder = new Vector4(6f, 2f, 6f, 2f);
+                else imp.spriteBorder = Vector4.zero;
+
+                var settings = new TextureImporterSettings();
+                imp.ReadTextureSettings(settings);
+                settings.spriteAlignment = (int)SpriteAlignment.Center;
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                imp.SetTextureSettings(settings);
+                imp.SaveAndReimport();
+                updated++;
+            }
+
+            Debug.Log($"[LootopiaSceneBuilder] Configured {updated} UIReference textures (Pocket GUI, 3x Point, 9-slice ready).");
+        }
+
+        [MenuItem("Lootopia/10. Configure UI Audio Assets")]
+        public static void ConfigureUIAudioAssets()
+        {
+            if (!File.Exists(UiClickSfxPath))
+            {
+                Debug.LogWarning("[LootopiaSceneBuilder] UI Click SFX not found at: " + UiClickSfxPath);
+                return;
+            }
+
+            AssetDatabase.ImportAsset(UiClickSfxPath, ImportAssetOptions.ForceSynchronousImport);
+            var imp = AssetImporter.GetAtPath(UiClickSfxPath) as AudioImporter;
+            if (imp != null)
+            {
+                imp.loadInBackground = false;
+                imp.forceToMono = false;
+                var settings = imp.defaultSampleSettings;
+                settings.loadType = AudioClipLoadType.DecompressOnLoad;
+                settings.compressionFormat = AudioCompressionFormat.PCM;
+                settings.preloadAudioData = true;
+                imp.defaultSampleSettings = settings;
+                imp.SaveAndReimport();
+                Debug.Log("[LootopiaSceneBuilder] Configured UI Click SFX (DecompressOnLoad, PCM, preloadAudioData=true).");
+            }
+        }
+
+        private static void EnsureUIClickAudioSystem()
+        {
+            ConfigureUIAudioAssets();
+            var existing = GameObject.Find("UIClickAudioSystem");
+            if (existing != null) Object.DestroyImmediate(existing);
+
+            var audioGo = new GameObject("UIClickAudioSystem");
+            var clickSys = audioGo.AddComponent<UIClickAudioSystem>();
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(UiClickSfxPath);
+            var so = new SerializedObject(clickSys);
+            so.FindProperty("uiClickClip").objectReferenceValue = clip;
+            so.FindProperty("clickVolume").floatValue = 0.72f;
+            so.FindProperty("minTriggerInterval").floatValue = 0.04f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        [MenuItem("Lootopia/2. Build City Environment")]
+        public static void BuildCityEnvironment()
+        {
+            EnsureSortingLayers();
+            ConfigureCityReferenceAssets();
+
+            int groundLayer = LayerMask.NameToLayer("Ground");
+            if (groundLayer < 0)
+            {
+                Debug.LogError("[LootopiaSceneBuilder] Layer 'Ground' not found. Add it first.");
+                return;
+            }
+
+            Tile groundTopTile = EnsureTile("Ground_Top", $"{ArtDir}/Tiles/tile_ground_top.png", Tile.ColliderType.Grid);
+            Tile groundFillTile = EnsureTile("Ground_Fill", $"{ArtDir}/Tiles/tile_ground_fill.png", Tile.ColliderType.Grid);
+            Tile groundDeepTile = EnsureTile("Ground_Deep", $"{ArtDir}/Tiles/tile_ground_deep.png", Tile.ColliderType.Grid);
+            EnsureNoFrictionMaterial();
+
+            // Idempotent rebuild of Environment root
+            GameObject existingEnv = GameObject.Find("Environment");
+            if (existingEnv != null)
+            {
+                Object.DestroyImmediate(existingEnv);
+            }
+
+            var envRoot = new GameObject("Environment");
+
+            // 1. Continuous Gameplay Road Ground Collider (Grid offset y = -1.50 => tile row 0 top sits at RoadSurfaceY = -0.50)
+            var gridGo = new GameObject("Grid");
+            gridGo.transform.SetParent(envRoot.transform, false);
+            gridGo.transform.position = new Vector3(0f, RoadSurfaceY - 1.0f, 0f);
+            var grid = gridGo.AddComponent<Grid>();
+            grid.cellSize = Vector3.one;
+
+            var groundGo = new GameObject("Ground");
+            groundGo.transform.SetParent(gridGo.transform, false);
+            groundGo.layer = groundLayer;
+            var groundTilemap = groundGo.AddComponent<Tilemap>();
+            var groundRenderer = groundGo.AddComponent<TilemapRenderer>();
+            groundRenderer.sortingLayerName = "Ground";
+            groundRenderer.sortingOrder = -5;
+            groundRenderer.enabled = false; // Visuals handled by crisp city_sidewalk.png below
+
+            var groundRb = groundGo.AddComponent<Rigidbody2D>();
+            groundRb.bodyType = RigidbodyType2D.Static;
+            var groundTmCol = groundGo.AddComponent<TilemapCollider2D>();
+            var groundCompCol = groundGo.AddComponent<CompositeCollider2D>();
+            groundCompCol.geometryType = CompositeCollider2D.GeometryType.Polygons;
+            groundTmCol.compositeOperation = Collider2D.CompositeOperation.Merge;
+
+            groundTilemap.ClearAllTiles();
+            for (int x = 0; x < LevelWidth; x++)
+            {
+                groundTilemap.SetTile(new Vector3Int(x, 0, 0), groundTopTile);
+                groundTilemap.SetTile(new Vector3Int(x, -1, 0), groundFillTile);
+                groundTilemap.SetTile(new Vector3Int(x, -2, 0), groundFillTile);
+                groundTilemap.SetTile(new Vector3Int(x, -3, 0), groundDeepTile);
+                groundTilemap.SetTile(new Vector3Int(x, -4, 0), groundDeepTile);
+            }
+            groundTilemap.RefreshAllTiles();
+            groundTmCol.ProcessTilemapChanges();
+            groundCompCol.GenerateGeometry();
+
+            // Visual Smooth Sidewalk (decorative environment only, no grid overlay) & Flat Asphalt Road
+            var sidewalkGo = new GameObject("CitySidewalk");
+            sidewalkGo.transform.SetParent(envRoot.transform, false);
+            sidewalkGo.transform.position = new Vector3(LevelWidth * 0.5f, -0.5f, 0f);
+            var swSr = sidewalkGo.AddComponent<SpriteRenderer>();
+            swSr.sprite = LoadSprite($"{CityRefDir}/Ground/city_sidewalk.png");
+            swSr.drawMode = SpriteDrawMode.Tiled;
+            swSr.size = new Vector2(LevelWidth + 20f, 48f / 32f);
+            swSr.sortingLayerName = "Ground";
+            swSr.sortingOrder = 0;
+
+            var roadFillGo = new GameObject("AsphaltRoadBase");
+            roadFillGo.transform.SetParent(envRoot.transform, false);
+            roadFillGo.transform.position = new Vector3(LevelWidth * 0.5f, -1.90f, 0f);
+            var roadSr = roadFillGo.AddComponent<SpriteRenderer>();
+            roadSr.sprite = CreateSolidWhiteSprite();
+            roadSr.color = new Color(0.212f, 0.224f, 0.239f, 1f);
+            roadSr.drawMode = SpriteDrawMode.Simple;
+            roadFillGo.transform.localScale = new Vector3(LevelWidth + 20f, 3.2f, 1f);
+            roadSr.sortingLayerName = "Ground";
+            roadSr.sortingOrder = -1;
+
+            var roadDashesGo = new GameObject("RoadLaneDashes");
+            roadDashesGo.transform.SetParent(envRoot.transform, false);
+            roadDashesGo.transform.position = new Vector3(LevelWidth * 0.5f, -0.95f, 0f);
+            var roadDashesSr = roadDashesGo.AddComponent<SpriteRenderer>();
+            roadDashesSr.sprite = LoadSprite($"{ArtDir}/Urban/urban_road_markings.png");
+            roadDashesSr.drawMode = SpriteDrawMode.Tiled;
+            roadDashesSr.size = new Vector2(LevelWidth + 20f, 8f / 32f);
+            roadDashesSr.sortingLayerName = "Ground";
+            roadDashesSr.sortingOrder = 2;
+
+            var roadInfraRoot = new GameObject("RoadAndCurbInfrastructure");
+            roadInfraRoot.transform.SetParent(envRoot.transform, false);
+            BuildStreetGroundInfrastructure(roadInfraRoot.transform);
+
+            // 2. Background Layer (Seamless Sky, Single Sun, Clouds, Distant City Skyline)
+            var bgRoot = new GameObject("Background");
+            bgRoot.transform.SetParent(envRoot.transform, false);
+            float centerX = LevelWidth * 0.5f;
+            float bgWidth = LevelWidth + 80f;
+
+            CreateParallaxSprite(bgRoot.transform, "Sky", $"{ArtDir}/Urban/urban_bg_sky.png",
+                new Vector3(centerX, -1.75f, 0f), new Vector2(bgWidth, 270f / 24f), "Background", 0, 0.95f, 0f, 1.25f);
+            CreateParallaxSprite(bgRoot.transform, "Sun", $"{ArtDir}/Urban/urban_bg_sun.png",
+                new Vector3(16.5f, 8.35f, 0f), new Vector2(96f / 24f, 96f / 24f), "Background", 1, 0.96f, 0f, 1f);
+            CreateParallaxSprite(bgRoot.transform, "Clouds", $"{CityRefDir}/Background/city_bg_clouds.png",
+                new Vector3(centerX, 7.35f, 0f), new Vector2(bgWidth, 92f / 24f), "Background", 5, 0.85f, 0f, 1f);
+            CreateParallaxSprite(bgRoot.transform, "DistantSkyline", $"{CityRefDir}/Background/city_bg_skyline.png",
+                new Vector3(centerX, 0.95f, 0f), new Vector2(bgWidth, 158f / 24f), "Background", 15, 0.62f, 0f, 1.15f);
+
+            // 3. Midground Layer (Proportionally Scaled City Buildings & Sidewalk Props)
+            var midRoot = new GameObject("Midground");
+            midRoot.transform.SetParent(envRoot.transform, false);
+            BuildMidgroundScenery(midRoot.transform);
+
+            // 4. Foreground Layer (Clean unobstructed road edge - no sawtooth silhouettes)
+            var fgRoot = new GameObject("Foreground");
+            fgRoot.transform.SetParent(envRoot.transform, false);
+            BuildForegroundScenery(fgRoot.transform);
+
+            // 5. Horizontal World Bounds
+            var boundsRoot = new GameObject("Bounds");
+            boundsRoot.transform.SetParent(envRoot.transform, false);
+            CreateWall(boundsRoot.transform, "LeftWall", new Vector3(0.5f, 4f, 0f), new Vector2(1f, 20f), groundLayer);
+            CreateWall(boundsRoot.transform, "RightWall", new Vector3(LevelWidth - 0.5f, 4f, 0f), new Vector2(1f, 20f), groundLayer);
+
+            // 6. PlayerSpawn directly on the asphalt road plane (RoadSurfaceY = -0.50)
+            var spawnGo = new GameObject("PlayerSpawn");
+            spawnGo.transform.SetParent(envRoot.transform, false);
+            spawnGo.transform.position = new Vector3(6.0f, RoadSurfaceY, 0f);
+
+            // 6b. BossSpawnPoint on the road surface inside Boss Arena facing Dragon_EastPlaza
+            var bossSpawnGo = new GameObject("BossSpawnPoint");
+            bossSpawnGo.transform.SetParent(envRoot.transform, false);
+            bossSpawnGo.transform.position = LootopiaRules.DefaultBossSpawnPos;
+
+            // 7. Configure Main Camera & Global Light 2D (Dungeon Slasher Side-View Framing)
+            var mainCam = GameObject.Find("Main Camera");
+            if (mainCam != null)
+            {
+                mainCam.transform.position = new Vector3(13.0f, 3.85f, -10f);
+                var cam = mainCam.GetComponent<Camera>();
+                if (cam != null)
+                {
+                    cam.orthographic = true;
+                    cam.orthographicSize = 5.0f;
+                    cam.clearFlags = CameraClearFlags.SolidColor;
+                    cam.backgroundColor = new Color(0.47f, 0.61f, 0.78f, 1f);
+                    EditorUtility.SetDirty(cam);
+                }
+
+                // Hybrid rendering: disable low-res UpscaleRenderTexture so HD smooth backgrounds
+                // render at native screen resolution while 32-PPU Point sprites remain razor sharp.
+                var ppc = mainCam.GetComponent<PixelPerfectCamera>();
+                if (ppc != null)
+                {
+                    ppc.assetsPPU = 32;
+                    ppc.refResolutionX = 640;
+                    ppc.refResolutionY = 360;
+                    ppc.gridSnapping = PixelPerfectCamera.GridSnapping.None;
+                    ppc.enabled = false;
+                    EditorUtility.SetDirty(ppc);
+                }
+
+                var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                if (urp != null)
+                {
+                    urp.renderScale = 1f;
+                    urp.msaaSampleCount = 1;
+                    urp.upscalingFilter = UpscalingFilterSelection.Auto;
+                    EditorUtility.SetDirty(urp);
+                }
+
+                var camFollow = mainCam.GetComponent<CameraFollow2D>();
+                if (camFollow != null)
+                {
+                    var so = new SerializedObject(camFollow);
+                    so.FindProperty("minX").floatValue = 1f;
+                    so.FindProperty("maxX").floatValue = LevelWidth - 1f;
+                    so.FindProperty("minY").floatValue = -2.5f;
+                    so.FindProperty("maxY").floatValue = 14f;
+                    so.FindProperty("lockVerticalToGround").boolValue = true;
+                    so.FindProperty("fixedCameraY").floatValue = 3.85f;
+                    so.FindProperty("baseOrthoSize").floatValue = 5.0f;
+                    so.FindProperty("bossMaxOrthoSize").floatValue = 6.2f;
+                    so.FindProperty("bossEngageRange").floatValue = 13.5f;
+                    so.FindProperty("deadZoneX").floatValue = 1.1f;
+                    so.FindProperty("lookAhead").floatValue = 2.4f;
+                    so.FindProperty("smoothTime").floatValue = 0.14f;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+
+            var globalLight = GameObject.Find("Global Light 2D")?.GetComponent<Light2D>();
+            if (globalLight != null)
+            {
+                globalLight.lightType = Light2D.LightType.Global;
+                globalLight.color = new Color(1f, 0.97f, 0.92f, 1f);
+                globalLight.intensity = 0.95f;
+                ApplyAllSortingLayersToLight(globalLight);
+                EditorUtility.SetDirty(globalLight);
+            }
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Debug.Log($"[LootopiaSceneBuilder] Horizontal Side-Scrolling Environment built ({LevelWidth} continuous ground tiles).");
+        }
+
+        private static void BuildStreetGroundInfrastructure(Transform parent)
+        {
+            Sprite crosswalk = LoadSprite($"{ArtDir}/Urban/urban_crosswalk.png");
+            Sprite stormDrain = LoadSprite($"{ArtDir}/Urban/urban_storm_drain.png");
+            Sprite manhole = LoadSprite($"{ArtDir}/Urban/urban_manhole.png");
+            Sprite parkingBay = LoadSprite($"{ArtDir}/Urban/urban_parking_bay.png");
+            Sprite bollard = LoadSprite($"{ArtDir}/Urban/urban_bollard.png");
+
+            float[] crosswalkX = { 22.0f, 57.2f, 109.2f, 136.2f };
+            for (int i = 0; i < crosswalkX.Length; i++)
+            {
+                CreateProp(parent, $"Crosswalk_{i}", crosswalk, crosswalkX[i], -1.46f, "Ground", 3);
+            }
+
+            float[] drainX = { 8.5f, 26.5f, 44.5f, 65.5f, 84.0f, 102.0f, 122.0f, 142.5f, 156.0f };
+            for (int i = 0; i < drainX.Length; i++)
+            {
+                CreateProp(parent, $"StormDrain_{i}", stormDrain, drainX[i], 0.04f, "Ground", 2);
+            }
+
+            float[] manholeX = { 13.0f, 34.0f, 49.0f, 70.5f, 92.0f, 117.5f, 146.0f };
+            for (int i = 0; i < manholeX.Length; i++)
+            {
+                CreateProp(parent, $"Manhole_{i}", manhole, manholeX[i], -0.45f, "Ground", 2);
+            }
+
+            CreateProp(parent, "ParkingBay_Midtown", parkingBay, 78.2f, 0.36f, "Ground", 1);
+            CreateProp(parent, "ParkingBay_East", parkingBay, 131.8f, 0.36f, "Ground", 1);
+
+            float[] bollardX = { 20.0f, 24.0f, 29.8f, 32.8f, 55.0f, 59.2f, 107.2f, 111.2f, 134.2f, 138.2f };
+            for (int i = 0; i < bollardX.Length; i++)
+            {
+                CreateProp(parent, $"CurbBollard_{i}", bollard, bollardX[i], 0.31f, "Ground", 4);
+            }
+        }
+
+        private static void BuildMidgroundScenery(Transform parent)
+        {
+            // Front-Row City Buildings (scaled 1.40x - 1.50x so doors & stories fit Julian realistically)
+            Sprite bldgSakura = LoadSprite($"{CityRefDir}/Buildings/city_bldg_01_sakura_cafe.png");
+            Sprite bldgGear = LoadSprite($"{CityRefDir}/Buildings/city_bldg_02_gear_shop.png");
+            Sprite bldgGuild = LoadSprite($"{CityRefDir}/Buildings/city_bldg_03_lootopia_guild.png");
+            Sprite bldgArcade = LoadSprite($"{CityRefDir}/Buildings/city_bldg_04_arcade_shop.png");
+            Sprite bldgClinic = LoadSprite($"{CityRefDir}/Buildings/city_bldg_05_heart_clinic.png");
+
+            // Back-Row Multi-Story Urban Buildings & Rooftop Billboards
+            Sprite backPurple = LoadSprite($"{ArtDir}/Urban/urban_back_apt_purple.png");
+            Sprite backOffice = LoadSprite($"{ArtDir}/Urban/urban_back_office_teal.png");
+            Sprite backCream = LoadSprite($"{ArtDir}/Urban/urban_back_tower_cream.png");
+            Sprite backBillboard = LoadSprite($"{ArtDir}/Urban/urban_back_rooftop_billboard.png");
+
+            // Street Infrastructure & Urban Props
+            Sprite lamp = LoadSprite($"{ArtDir}/Urban/urban_streetlamp.png");
+            Sprite utilityPole = LoadSprite($"{ArtDir}/Urban/urban_utility_pole.png");
+            Sprite overheadWires = LoadSprite($"{ArtDir}/Urban/urban_overhead_wires.png");
+            Sprite trafficLight = LoadSprite($"{ArtDir}/Urban/urban_traffic_light.png");
+            Sprite streetSign = LoadSprite($"{ArtDir}/Urban/urban_street_sign.png");
+            Sprite barricade = LoadSprite($"{ArtDir}/Urban/urban_barricade.png");
+            Sprite busStop = LoadSprite($"{ArtDir}/Urban/urban_bus_stop.png");
+            Sprite bench = LoadSprite($"{ArtDir}/Urban/urban_bench.png");
+            Sprite trashBin = LoadSprite($"{ArtDir}/Urban/urban_trash_bin.png");
+            Sprite mailbox = LoadSprite($"{ArtDir}/Urban/urban_mailbox.png");
+            Sprite infoBoard = LoadSprite($"{ArtDir}/Urban/urban_info_board.png");
+            Sprite electricBox = LoadSprite($"{ArtDir}/Urban/urban_electric_box.png");
+            Sprite atm = LoadSprite($"{ArtDir}/Urban/urban_atm.png");
+            Sprite vending = LoadSprite($"{ArtDir}/Urban/urban_vending.png");
+            Sprite scooter = LoadSprite($"{ArtDir}/Urban/urban_scooter.png");
+            Sprite bicycle = LoadSprite($"{ArtDir}/Urban/urban_bicycle.png");
+            Sprite shadeTree = LoadSprite($"{ArtDir}/Urban/urban_shade_tree.png");
+
+            // Selective Cafe & Marketplace Props
+            Sprite stall = LoadSprite($"{ArtDir}/Props/prop_market_stall.png");
+            Sprite crate = LoadSprite($"{ArtDir}/Props/prop_crate.png");
+            Sprite menuSmall = LoadSprite($"{CityRefDir}/Props/city_prop_05.png");
+            Sprite menuEasel = LoadSprite($"{CityRefDir}/Props/city_prop_06.png");
+
+            // =======================================================================
+            // ROW 0 (BACK ROW SKYLINE, sortingOrder -7..-4): Multi-story buildings + utility grid
+            // =======================================================================
+            const float backScale = 1.24f;
+            Sprite[] backCycle = { backPurple, backOffice, backCream, backOffice, backPurple, backCream };
+            float bx = 3.5f;
+            int backIdx = 0;
+            while (bx < LevelWidth - 2.0f)
+            {
+                Sprite bsp = backCycle[backIdx % backCycle.Length];
+                float w = (bsp != null ? bsp.bounds.size.x : 3.75f) * backScale;
+                int order = (backIdx % 2 == 0) ? -7 : -6;
+                CreateProp(parent, $"BackBuilding_{backIdx}", bsp, bx, SidewalkSurfaceY, "Midground", order, backScale);
+
+                if (bsp == backPurple && (backIdx == 4 || backIdx == 16 || backIdx == 28))
+                {
+                    CreateProp(parent, $"RooftopBillboard_{backIdx}", backBillboard, bx, SidewalkSurfaceY + 6.72f, "Midground", -5, 1.05f);
+                }
+
+                float step = (backIdx % 3 == 2) ? w + 0.9f : w - 0.2f;
+                bx += step;
+                backIdx++;
+            }
+
+            // Utility poles & continuous overhead catenary power lines
+            float[] poleX = { 4.5f, 19.5f, 34.5f, 49.5f, 64.5f, 79.5f, 94.5f, 109.5f, 124.5f, 139.5f, 154.5f };
+            for (int i = 0; i < poleX.Length; i++)
+            {
+                CreateProp(parent, $"UtilityPole_{i}", utilityPole, poleX[i], SidewalkSurfaceY, "Midground", -4, 1.20f);
+            }
+
+            var wiresGo = new GameObject("OverheadPowerCables");
+            wiresGo.transform.SetParent(parent, false);
+            wiresGo.transform.position = new Vector3(79.5f, 5.72f, 0f);
+            var wiresSr = wiresGo.AddComponent<SpriteRenderer>();
+            wiresSr.sprite = overheadWires;
+            wiresSr.drawMode = SpriteDrawMode.Tiled;
+            wiresSr.size = new Vector2(150.0f, 24f / 32f);
+            wiresSr.sortingLayerName = "Midground";
+            wiresSr.sortingOrder = -4;
+
+            // =======================================================================
+            // ROW 1 (FRONT ROW DISTRICT BLOCKS, sortingOrder 0..6): Proportionally scaled vs Julian
+            // Scales: GearShop 1.50x, HeartClinic 1.48x, ArcadeShop 1.48x, GuildHQ 1.42x, SakuraCafe 1.40x
+            // =======================================================================
+
+            // West City Barrier
+            CreateProp(parent, "Barricade_West", barricade, 1.3f, SidewalkSurfaceY, "Midground", 5);
+            CreateProp(parent, "StreetSign_Start", streetSign, 2.7f, SidewalkSurfaceY, "Midground", 4);
+
+            // --- BLOCK 1: DOWNTOWN FINANCIAL & GUILD CORE (x = 3.2 .. 55.0) ---
+            CreateBuilding(parent, "GearShop_West", bldgGear, 5.4f, SidewalkSurfaceY, 0, null, 1.50f);
+            CreateProp(parent, "TrashBin_West", trashBin, 7.78f, SidewalkSurfaceY, "Midground", 5);
+
+            CreateBuilding(parent, "HeartClinic_West", bldgClinic, 10.6f, SidewalkSurfaceY, 0, null, 1.48f);
+            CreateProp(parent, "Vending_WestClinic", vending, 13.4f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(parent, "ElectricBox_West", electricBox, 14.5f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "ArcadeShop_West", bldgArcade, 17.4f, SidewalkSurfaceY, 0, null, 1.48f);
+
+            // Intersection 1 (Crosswalk @ x = 22.0)
+            CreateProp(parent, "TrafficLight_1", trafficLight, 20.2f, SidewalkSurfaceY, "Midground", 5, 1.10f);
+            CreateProp(parent, "Mailbox_Downtown", mailbox, 23.6f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(parent, "UrbanTree_Downtown", shadeTree, 24.8f, SidewalkSurfaceY, "Midground", 4, 1.15f);
+
+            // Central Lootopia Guild & Crypto Merchant Hub
+            CreateProp(parent, "ATM_Guild", atm, 26.1f, SidewalkSurfaceY, "Midground", 4);
+            CreateBuilding(parent, "LootopiaGuild_HQ", bldgGuild, 29.8f, SidewalkSurfaceY, 1, null, 1.42f);
+            CreateProp(parent, "MarketStall_Merchant", stall, 34.8f, SidewalkSurfaceY, "Midground", 3, 1.10f);
+            CreateProp(parent, "Crate_Market", crate, 36.9f, SidewalkSurfaceY, "Midground", 5);
+
+            CreateBuilding(parent, "SakuraCafe_Downtown", bldgSakura, 42.2f, SidewalkSurfaceY, 0, null, 1.40f);
+            CreateProp(parent, "CafeMenu_Small", menuSmall, 38.0f, SidewalkSurfaceY, "Midground", 5);
+            CreateProp(parent, "CafeMenu_Easel", menuEasel, 47.1f, SidewalkSurfaceY, "Midground", 5);
+
+            CreateProp(parent, "Bench_Downtown", bench, 48.4f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(parent, "BusStop_Downtown", busStop, 51.4f, SidewalkSurfaceY, "Midground", 4, 1.05f);
+            CreateProp(parent, "TrashBin_BusDowntown", trashBin, 53.5f, SidewalkSurfaceY, "Midground", 5);
+            CreateProp(parent, "StreetSign_Downtown", streetSign, 54.3f, SidewalkSurfaceY, "Midground", 4);
+
+            // Intersection 2 (Crosswalk @ x = 57.2)
+            CreateProp(parent, "TrafficLight_2", trafficLight, 55.2f, SidewalkSurfaceY, "Midground", 5, 1.10f);
+            CreateProp(parent, "InfoBoard_Midtown", infoBoard, 59.0f, SidewalkSurfaceY, "Midground", 4);
+
+            // --- BLOCK 2: MIDTOWN COMMERCIAL & TRANSIT STRIP (x = 60.0 .. 107.0) ---
+            CreateBuilding(parent, "GearShop_Mid", bldgGear, 62.6f, SidewalkSurfaceY, 0, null, 1.50f);
+            CreateProp(parent, "Vending_Mid", vending, 65.4f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "SakuraCafe_Mid", bldgSakura, 70.6f, SidewalkSurfaceY, 0, null, 1.40f);
+            CreateProp(parent, "CafeMenu_Mid", menuEasel, 75.5f, SidewalkSurfaceY, "Midground", 5);
+
+            // Midtown Scooter & Bicycle Parking Pocket + Formal Shade Tree
+            CreateProp(parent, "Scooter_Midtown", scooter, 77.4f, 0.84f, "Ground", 5);
+            CreateProp(parent, "Bicycle_Midtown", bicycle, 79.0f, 0.84f, "Ground", 5);
+            CreateProp(parent, "UrbanTree_Midtown", shadeTree, 80.6f, SidewalkSurfaceY, "Midground", 4, 1.15f);
+
+            CreateBuilding(parent, "HeartClinic_Mid", bldgClinic, 83.8f, SidewalkSurfaceY, 0, null, 1.48f);
+            CreateProp(parent, "ElectricBox_Mid", electricBox, 86.6f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "LootopiaGuild_Mid", bldgGuild, 90.2f, SidewalkSurfaceY, 1, null, 1.42f);
+            CreateProp(parent, "ATM_Midtown", atm, 93.7f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(parent, "Bench_Midtown", bench, 95.3f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "ArcadeShop_Mid", bldgArcade, 98.8f, SidewalkSurfaceY, 0, null, 1.48f);
+            CreateProp(parent, "TrashBin_Mid", trashBin, 101.5f, SidewalkSurfaceY, "Midground", 5);
+
+            CreateProp(parent, "BusStop_Midtown", busStop, 104.2f, SidewalkSurfaceY, "Midground", 4, 1.05f);
+            CreateProp(parent, "TrashBin_BusMid", trashBin, 106.4f, SidewalkSurfaceY, "Midground", 5);
+
+            // Intersection 3 (Crosswalk @ x = 109.2)
+            CreateProp(parent, "TrafficLight_3", trafficLight, 107.4f, SidewalkSurfaceY, "Midground", 5, 1.10f);
+            CreateProp(parent, "Mailbox_Midtown", mailbox, 110.8f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(parent, "UrbanTree_EastTransit", shadeTree, 112.0f, SidewalkSurfaceY, "Midground", 4, 1.15f);
+
+            // --- BLOCK 3: EAST ARCADE, CAFE & TERMINAL DISTRICT (x = 113.0 .. 158.7) ---
+            CreateBuilding(parent, "GearShop_East", bldgGear, 115.6f, SidewalkSurfaceY, 0, null, 1.50f);
+            CreateProp(parent, "InfoBoard_East", infoBoard, 119.0f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "SakuraCafe_East", bldgSakura, 124.4f, SidewalkSurfaceY, 0, null, 1.40f);
+            CreateProp(parent, "CafeMenu_East", menuEasel, 129.3f, SidewalkSurfaceY, "Midground", 5);
+
+            // East Parking Pocket
+            CreateProp(parent, "Bicycle_East", bicycle, 131.0f, 0.84f, "Ground", 5);
+            CreateProp(parent, "Scooter_East", scooter, 132.6f, 0.84f, "Ground", 5);
+
+            // Intersection 4 (Crosswalk @ x = 136.2)
+            CreateProp(parent, "TrafficLight_4", trafficLight, 134.4f, SidewalkSurfaceY, "Midground", 5, 1.10f);
+            CreateProp(parent, "ElectricBox_East", electricBox, 137.8f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "HeartClinic_East", bldgClinic, 140.8f, SidewalkSurfaceY, 0, null, 1.48f);
+            CreateProp(parent, "Bench_East", bench, 143.9f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "LootopiaGuild_East", bldgGuild, 148.0f, SidewalkSurfaceY, 1, null, 1.42f);
+            CreateProp(parent, "ATM_East", atm, 151.5f, SidewalkSurfaceY, "Midground", 4);
+
+            CreateBuilding(parent, "ArcadeShop_Terminal", bldgArcade, 154.6f, SidewalkSurfaceY, 0, null, 1.48f);
+            CreateProp(parent, "Vending_Terminal", vending, 157.3f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(parent, "UrbanTree_Gate", shadeTree, 158.0f, SidewalkSurfaceY, "Midground", 4, 1.15f);
+            CreateProp(parent, "Barricade_East", barricade, 158.7f, SidewalkSurfaceY, "Midground", 5);
+
+            // Modern LED Streetlamps with soft warm Light2D spaced cleanly between scaled buildings
+            float[] lampPositions =
+            {
+                8.32f, 15.0f, 26.8f, 37.4f, 47.4f, 54.0f, 65.8f, 76.0f, 81.2f,
+                87.0f, 96.2f, 102.0f, 113.0f, 119.8f, 129.8f, 138.4f, 144.8f, 152.0f
+            };
+            for (int i = 0; i < lampPositions.Length; i++)
+            {
+                CreateLamp(parent, new Vector3(lampPositions[i], SidewalkSurfaceY, 0f), lamp, i, 1.15f);
+            }
+        }
+
+        private static void BuildForegroundScenery(Transform parent)
+        {
+            // Intentionally clean: keep lower asphalt edge flat, straight, and unobstructed (no sawtooth curb/bushes)
+        }
+
+        [MenuItem("Lootopia/3. Build Main Menu UI")]
+        public static void BuildMainMenuUI()
+        {
+            GameObject existingCanvas = GameObject.Find("MainMenuCanvas");
+            if (existingCanvas != null)
+            {
+                Object.DestroyImmediate(existingCanvas);
+            }
+
+            GameObject existingEs = GameObject.Find("EventSystem");
+            if (existingEs != null)
+            {
+                Object.DestroyImmediate(existingEs);
+            }
+
+            ConfigureUIReferenceAssets();
+
+            TMP_FontAsset primaryFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(LootopiaTextOptimizer.PrimaryFontAssetPath);
+            if (primaryFont == null)
+            {
+                primaryFont = LootopiaTextOptimizer.GenerateOrUpdateSdfFontAsset();
+            }
+            Material titleMat = AssetDatabase.LoadAssetAtPath<Material>(LootopiaTextOptimizer.TitleMatAssetPath);
+            Sprite menuBg = LoadSprite($"{ArtDir}/UI/ui_menu_bg.png");
+            Sprite panelCream = LoadSprite($"{UiRefDir}/ui_panel_cream.png");
+            Sprite panelNavy = LoadSprite($"{UiRefDir}/ui_panel_navy.png");
+            Sprite cardPeach = LoadSprite($"{UiRefDir}/ui_card_peach.png");
+            Sprite panelMint = LoadSprite($"{UiRefDir}/ui_panel_mint.png");
+            Sprite panelBerry = LoadSprite($"{UiRefDir}/ui_panel_berry.png");
+            Sprite panelOrange = LoadSprite($"{UiRefDir}/ui_panel_orange.png");
+            Sprite panelTeal = LoadSprite($"{UiRefDir}/ui_panel_teal.png");
+            Sprite panelGrey = LoadSprite($"{UiRefDir}/ui_panel_grey.png");
+            Sprite panelGold = LoadSprite($"{UiRefDir}/ui_panel_gold.png");
+            Sprite cardCyan = LoadSprite($"{UiRefDir}/ui_card_cyan.png");
+            Sprite iconBag = LoadSprite($"{UiRefDir}/ui_icon_bag.png");
+            Sprite iconExit = LoadSprite($"{UiRefDir}/ui_icon_exit.png");
+
+            Color inkDark = new Color32(34, 30, 66, 255);
+            Color inkLight = new Color32(255, 254, 230, 255);
+            Color accentGold = new Color32(248, 211, 134, 255);
+
+            var canvasGo = new GameObject("MainMenuCanvas");
+            var canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = false;
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referencePixelsPerUnit = 100f;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var menuCtrl = canvasGo.AddComponent<MainMenuController>();
+
+            var bgGo = new GameObject("Background");
+            bgGo.transform.SetParent(canvasGo.transform, false);
+            var bgRt = bgGo.AddComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero;
+            bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+            var bgImg = bgGo.AddComponent<Image>();
+            bgImg.sprite = menuBg;
+            bgImg.preserveAspect = false;
+
+            var dimGo = new GameObject("Overlay");
+            dimGo.transform.SetParent(canvasGo.transform, false);
+            var dimRt = dimGo.AddComponent<RectTransform>();
+            dimRt.anchorMin = Vector2.zero;
+            dimRt.anchorMax = Vector2.one;
+            dimRt.offsetMin = Vector2.zero;
+            dimRt.offsetMax = Vector2.zero;
+            var dimImg = dimGo.AddComponent<Image>();
+            dimImg.color = new Color(0.14f, 0.13f, 0.25f, 0.22f);
+
+            // Central Pocket GUI Menu Card
+            var cardGo = new GameObject("MenuCard");
+            cardGo.transform.SetParent(canvasGo.transform, false);
+            var cardRt = cardGo.AddComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.52f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.52f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(880f, 650f);
+            var cardImg = cardGo.AddComponent<Image>();
+            cardImg.sprite = panelCream;
+            cardImg.type = Image.Type.Sliced;
+            cardImg.color = Color.white;
+
+            // Navy Title Banner inside Menu Card
+            var bannerGo = new GameObject("TitleBanner");
+            bannerGo.transform.SetParent(cardGo.transform, false);
+            var banRt = bannerGo.AddComponent<RectTransform>();
+            banRt.anchorMin = new Vector2(0f, 1f);
+            banRt.anchorMax = new Vector2(1f, 1f);
+            banRt.offsetMin = new Vector2(28f, -196f);
+            banRt.offsetMax = new Vector2(-28f, -26f);
+            var banImg = bannerGo.AddComponent<Image>();
+            banImg.sprite = panelNavy;
+            banImg.type = Image.Type.Sliced;
+            banImg.color = Color.white;
+
+            var titleTmp = CreateTmpTextObject(bannerGo.transform, "Title", "LOOTOPIA", primaryFont,
+                LootopiaTextStyle.Title, 108f, accentGold, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(780f, 140f));
+            if (titleMat != null) titleTmp.fontSharedMaterial = titleMat;
+
+            // Soft Peach Subtitle Strip (auto-sized with generous padding so zero clipping occurs)
+            var subGo = new GameObject("SubtitleStrip");
+            subGo.transform.SetParent(cardGo.transform, false);
+            var subRt = subGo.AddComponent<RectTransform>();
+            subRt.anchorMin = new Vector2(0f, 1f);
+            subRt.anchorMax = new Vector2(1f, 1f);
+            subRt.offsetMin = new Vector2(28f, -276f);
+            subRt.offsetMax = new Vector2(-28f, -210f);
+            var subImg = subGo.AddComponent<Image>();
+            subImg.sprite = cardPeach;
+            subImg.type = Image.Type.Sliced;
+            subImg.color = Color.white;
+
+            var subTmp = CreateTmpTextObject(subGo.transform, "Subtitle",
+                "Berburu Monster  •  Jual Material  •  Belajar Kripto",
+                primaryFont, LootopiaTextStyle.Subheading, 25f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(790f, 52f));
+            subTmp.textWrappingMode = TextWrappingModes.NoWrap;
+            subTmp.enableAutoSizing = true;
+            subTmp.fontSizeMin = 18f;
+            subTmp.fontSizeMax = 25f;
+
+            Button playBtn = CreateMenuButton(cardGo.transform, "PlayButton", "Mulai Permainan",
+                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.42f), new Vector2(520f, 80f), null);
+
+            Button settingsBtn = CreateMenuButton(cardGo.transform, "SettingsButton", "Pengaturan",
+                primaryFont, panelOrange, inkLight, new Vector2(0.5f, 0.27f), new Vector2(520f, 74f), null);
+
+            Button quitBtn = CreateMenuButton(cardGo.transform, "QuitButton", "Keluar",
+                primaryFont, panelBerry, inkLight, new Vector2(0.5f, 0.13f), new Vector2(520f, 72f), null);
+
+            // Sleek Pocket GUI Version Badge bottom-right
+            var verGo = new GameObject("VersionBadge");
+            verGo.transform.SetParent(canvasGo.transform, false);
+            var verRt = verGo.AddComponent<RectTransform>();
+            verRt.anchorMin = new Vector2(1f, 0f);
+            verRt.anchorMax = new Vector2(1f, 0f);
+            verRt.offsetMin = new Vector2(-430f, 20f);
+            verRt.offsetMax = new Vector2(-20f, 66f);
+            var verImg = verGo.AddComponent<Image>();
+            verImg.sprite = panelNavy;
+            verImg.type = Image.Type.Sliced;
+            verImg.color = Color.white;
+
+            var verTmp = CreateTmpTextObject(verGo.transform, "VersionLabel",
+                "Lootopia v2.2  •  Edisi Bilingual",
+                primaryFont, LootopiaTextStyle.Caption, 21f, inkLight, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(390f, 38f));
+
+            // --- MAIN MENU SETTINGS MODAL (Language ID/EN + Audio Volume + SFX Toggle) ---
+            var setOverlay = new GameObject("MainMenuSettingsOverlay");
+            setOverlay.transform.SetParent(canvasGo.transform, false);
+            var soRt = setOverlay.AddComponent<RectTransform>();
+            soRt.anchorMin = Vector2.zero;
+            soRt.anchorMax = Vector2.one;
+            soRt.offsetMin = Vector2.zero;
+            soRt.offsetMax = Vector2.zero;
+            var soImg = setOverlay.AddComponent<Image>();
+            soImg.color = new Color(0.14f, 0.13f, 0.25f, 0.68f);
+
+            var setWin = new GameObject("MainMenuSettingsPanel");
+            setWin.transform.SetParent(setOverlay.transform, false);
+            var swRt = setWin.AddComponent<RectTransform>();
+            swRt.anchorMin = new Vector2(0.5f, 0.5f);
+            swRt.anchorMax = new Vector2(0.5f, 0.5f);
+            swRt.sizeDelta = new Vector2(660f, 560f);
+            var swImg = setWin.AddComponent<Image>();
+            swImg.sprite = panelCream;
+            swImg.type = Image.Type.Sliced;
+
+            var setHeader = new GameObject("HeaderBar");
+            setHeader.transform.SetParent(setWin.transform, false);
+            var shRt = setHeader.AddComponent<RectTransform>();
+            shRt.anchorMin = new Vector2(0f, 1f);
+            shRt.anchorMax = new Vector2(1f, 1f);
+            shRt.offsetMin = new Vector2(14f, -78f);
+            shRt.offsetMax = new Vector2(-14f, -14f);
+            var shImg = setHeader.AddComponent<Image>();
+            shImg.sprite = panelOrange;
+            shImg.type = Image.Type.Sliced;
+
+            var setTitleTmp = CreateTmpTextObject(setHeader.transform, "HeaderTitle", "PENGATURAN",
+                primaryFont, LootopiaTextStyle.Heading, 30f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(560f, 52f));
+
+            // Language Card
+            var langCard = new GameObject("LanguageCard");
+            langCard.transform.SetParent(setWin.transform, false);
+            var lcRt = langCard.AddComponent<RectTransform>();
+            lcRt.anchorMin = new Vector2(0f, 1f);
+            lcRt.anchorMax = new Vector2(1f, 1f);
+            lcRt.offsetMin = new Vector2(28f, -208f);
+            lcRt.offsetMax = new Vector2(-28f, -96f);
+            var lcImg = langCard.AddComponent<Image>();
+            lcImg.sprite = cardCyan;
+            lcImg.type = Image.Type.Sliced;
+
+            var langHeadTmp = CreateTmpTextObject(langCard.transform, "LangHeading", "BAHASA / LANGUAGE",
+                primaryFont, LootopiaTextStyle.Subheading, 20f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.78f), new Vector2(540f, 34f));
+
+            Button langIdBtn = CreateMenuButton(langCard.transform, "LangIdBtn", "Indonesia",
+                primaryFont, panelTeal, inkLight, new Vector2(0.27f, 0.34f), new Vector2(256f, 50f), null);
+            Button langEnBtn = CreateMenuButton(langCard.transform, "LangEnBtn", "English",
+                primaryFont, panelCream, inkDark, new Vector2(0.73f, 0.34f), new Vector2(256f, 50f), null);
+
+            // Audio Card
+            var audCard = new GameObject("AudioCard");
+            audCard.transform.SetParent(setWin.transform, false);
+            var acRt = audCard.AddComponent<RectTransform>();
+            acRt.anchorMin = new Vector2(0f, 1f);
+            acRt.anchorMax = new Vector2(1f, 1f);
+            acRt.offsetMin = new Vector2(28f, -342f);
+            acRt.offsetMax = new Vector2(-28f, -220f);
+            var acImg = audCard.AddComponent<Image>();
+            acImg.sprite = cardPeach;
+            acImg.type = Image.Type.Sliced;
+
+            var volLabelTmp = CreateTmpTextObject(audCard.transform, "VolLabel", "Volume Utama: 70%",
+                primaryFont, LootopiaTextStyle.Subheading, 22f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.74f), new Vector2(540f, 38f));
+
+            var slGo = new GameObject("VolumeSlider");
+            slGo.transform.SetParent(audCard.transform, false);
+            var slRt = slGo.AddComponent<RectTransform>();
+            slRt.anchorMin = new Vector2(0f, 0f);
+            slRt.anchorMax = new Vector2(1f, 0f);
+            slRt.offsetMin = new Vector2(24f, 20f);
+            slRt.offsetMax = new Vector2(-24f, 52f);
+            var slBg = slGo.AddComponent<Image>();
+            slBg.sprite = panelNavy;
+            slBg.type = Image.Type.Sliced;
+
+            var fArea = new GameObject("FillArea");
+            fArea.transform.SetParent(slGo.transform, false);
+            var faRt = fArea.AddComponent<RectTransform>();
+            faRt.anchorMin = Vector2.zero; faRt.anchorMax = Vector2.one;
+            faRt.offsetMin = new Vector2(6f, 6f); faRt.offsetMax = new Vector2(-6f, -6f);
+
+            var fGo = new GameObject("Fill");
+            fGo.transform.SetParent(fArea.transform, false);
+            var fRt = fGo.AddComponent<RectTransform>();
+            fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one; fRt.sizeDelta = Vector2.zero;
+            var fImg = fGo.AddComponent<Image>();
+            fImg.sprite = panelMint; fImg.type = Image.Type.Sliced;
+
+            var hArea = new GameObject("HandleSlideArea");
+            hArea.transform.SetParent(slGo.transform, false);
+            var haRt = hArea.AddComponent<RectTransform>();
+            haRt.anchorMin = Vector2.zero; haRt.anchorMax = Vector2.one;
+            haRt.offsetMin = new Vector2(14f, 0f); haRt.offsetMax = new Vector2(-14f, 0f);
+
+            var hGo = new GameObject("Handle");
+            hGo.transform.SetParent(hArea.transform, false);
+            var hRt = hGo.AddComponent<RectTransform>();
+            hRt.sizeDelta = new Vector2(30f, 42f);
+            var hImg = hGo.AddComponent<Image>();
+            hImg.sprite = panelGold; hImg.type = Image.Type.Sliced;
+
+            var volSlider = slGo.AddComponent<Slider>();
+            volSlider.minValue = 0f; volSlider.maxValue = 1f; volSlider.value = 0.7f;
+            volSlider.fillRect = fRt; volSlider.handleRect = hRt; volSlider.targetGraphic = hImg;
+
+            Button sfxToggleBtn = CreateMenuButton(setWin.transform, "SfxToggleBtn", "Efek Suara (SFX): AKTIF",
+                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.30f), new Vector2(460f, 62f), null);
+
+            Button setBackBtn = CreateMenuButton(setWin.transform, "SettingsBackBtn", "Kembali",
+                primaryFont, panelNavy, inkLight, new Vector2(0.5f, 0.11f), new Vector2(460f, 62f), null);
+
+            setOverlay.SetActive(false);
+
+            var so = new SerializedObject(menuCtrl);
+            so.FindProperty("playButton").objectReferenceValue = playBtn;
+            so.FindProperty("settingsButton").objectReferenceValue = settingsBtn;
+            so.FindProperty("quitButton").objectReferenceValue = quitBtn;
+            so.FindProperty("subtitleText").objectReferenceValue = subTmp;
+            so.FindProperty("playLabelText").objectReferenceValue = playBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("settingsLabelText").objectReferenceValue = settingsBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("quitLabelText").objectReferenceValue = quitBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("versionLabelText").objectReferenceValue = verTmp;
+            so.FindProperty("settingsOverlay").objectReferenceValue = setOverlay;
+            so.FindProperty("settingsTitleText").objectReferenceValue = setTitleTmp;
+            so.FindProperty("languageHeadingText").objectReferenceValue = langHeadTmp;
+            so.FindProperty("langIdButton").objectReferenceValue = langIdBtn;
+            so.FindProperty("langEnButton").objectReferenceValue = langEnBtn;
+            so.FindProperty("langIdBg").objectReferenceValue = langIdBtn.GetComponent<Image>();
+            so.FindProperty("langEnBg").objectReferenceValue = langEnBtn.GetComponent<Image>();
+            so.FindProperty("langIdText").objectReferenceValue = langIdBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("langEnText").objectReferenceValue = langEnBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("volumeSlider").objectReferenceValue = volSlider;
+            so.FindProperty("volumeLabelText").objectReferenceValue = volLabelTmp;
+            so.FindProperty("sfxToggleButton").objectReferenceValue = sfxToggleBtn;
+            so.FindProperty("sfxToggleBg").objectReferenceValue = sfxToggleBtn.GetComponent<Image>();
+            so.FindProperty("sfxToggleText").objectReferenceValue = sfxToggleBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("settingsBackButton").objectReferenceValue = setBackBtn;
+            so.FindProperty("settingsBackText").objectReferenceValue = setBackBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("activeTabSprite").objectReferenceValue = panelTeal;
+            so.FindProperty("inactiveTabSprite").objectReferenceValue = panelCream;
+            so.FindProperty("sfxOnSprite").objectReferenceValue = panelMint;
+            so.FindProperty("sfxOffSprite").objectReferenceValue = panelGrey;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var esGo = new GameObject("EventSystem");
+            esGo.AddComponent<EventSystem>();
+            esGo.AddComponent<InputSystemUIInputModule>();
+
+            UIButtonClickSfx.Attach(playBtn);
+            UIButtonClickSfx.Attach(settingsBtn);
+            UIButtonClickSfx.Attach(quitBtn);
+            UIButtonClickSfx.Attach(langIdBtn);
+            UIButtonClickSfx.Attach(langEnBtn);
+            UIButtonClickSfx.Attach(sfxToggleBtn);
+            UIButtonClickSfx.Attach(setBackBtn);
+            EnsureUIClickAudioSystem();
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Debug.Log("[LootopiaSceneBuilder] Pocket GUI Main Menu UI built.");
+        }
+
+        [MenuItem("Lootopia/4. Populate Full Game Systems (Phases 2-6)")]
+        public static void PopulateFullGameSystems()
+        {
+            EnsureSortingLayers();
+
+            // 1. GameSystems (GameStateManager + SoundEffectsManager) & UIClickAudioSystem
+            EnsureUIClickAudioSystem();
+            var existingSys = GameObject.Find("GameSystems");
+            if (existingSys != null) Object.DestroyImmediate(existingSys);
+            var sysGo = new GameObject("GameSystems");
+            var gsmComp = sysGo.AddComponent<GameStateManager>();
+            var bossSpawnObj = GameObject.Find("BossSpawnPoint");
+            if (bossSpawnObj == null)
+            {
+                var env = GameObject.Find("Environment");
+                bossSpawnObj = new GameObject("BossSpawnPoint");
+                if (env != null) bossSpawnObj.transform.SetParent(env.transform, false);
+                bossSpawnObj.transform.position = LootopiaRules.DefaultBossSpawnPos;
+            }
+            var soGsm = new SerializedObject(gsmComp);
+            soGsm.FindProperty("bossSpawnPoint").objectReferenceValue = bossSpawnObj.transform;
+            soGsm.ApplyModifiedPropertiesWithoutUndo();
+            var sfxMgr = sysGo.AddComponent<SoundEffectsManager>();
+            var clickClip = AssetDatabase.LoadAssetAtPath<AudioClip>(UiClickSfxPath);
+            var soSfx = new SerializedObject(sfxMgr);
+            soSfx.FindProperty("uiClickClip").objectReferenceValue = clickClip;
+            soSfx.FindProperty("uiClickVolume").floatValue = 0.72f;
+            soSfx.ApplyModifiedPropertiesWithoutUndo();
+
+            // 2. EventSystem (InputSystemUIInputModule)
+            var existingEs = GameObject.Find("EventSystem");
+            if (existingEs != null) Object.DestroyImmediate(existingEs);
+            var esGo = new GameObject("EventSystem");
+            esGo.AddComponent<EventSystem>();
+            esGo.AddComponent<InputSystemUIInputModule>();
+
+            // 3. Configure Julian on continuous ground plane (Characters sorting layer)
+            var spawn = GameObject.Find("PlayerSpawn");
+            Vector3 spawnPos = spawn != null ? spawn.transform.position : new Vector3(6.0f, RoadSurfaceY, 0f);
+
+            var julian = GameObject.Find("Julian");
+            if (julian != null)
+            {
+                julian.transform.position = spawnPos;
+                julian.transform.localScale = Vector3.one;
+
+                var jsr = julian.GetComponent<SpriteRenderer>();
+                if (jsr != null)
+                {
+                    jsr.sortingLayerName = "Characters";
+                    jsr.sortingOrder = 5;
+                }
+
+                // Match Julian's CapsuleCollider2D & GroundCheck precisely to the 32-PPU sprite boots on road plane
+                var jCol = julian.GetComponent<CapsuleCollider2D>();
+                if (jCol != null)
+                {
+                    jCol.size = new Vector2(0.58f, 1.40f);
+                    jCol.offset = new Vector2(0f, 0.70f);
+                    jCol.sharedMaterial = EnsureNoFrictionMaterial();
+                }
+
+                var gcTransform = julian.transform.Find("GroundCheck");
+                if (gcTransform != null)
+                {
+                    gcTransform.localPosition = Vector3.zero;
+                }
+
+                var health = julian.GetComponent<PlayerHealth>();
+                if (health == null)
+                {
+                    health = julian.AddComponent<PlayerHealth>();
+                }
+                var soHealth = new SerializedObject(health);
+                soHealth.FindProperty("maxHp").intValue = LootopiaRules.PlayerMaxHp;
+                soHealth.FindProperty("invulnerabilityDuration").floatValue = LootopiaRules.HitInvulnerabilitySeconds;
+                soHealth.ApplyModifiedPropertiesWithoutUndo();
+
+                var combat = julian.GetComponent<PlayerCombat>();
+                if (combat == null)
+                {
+                    combat = julian.AddComponent<PlayerCombat>();
+                }
+                var soCombat = new SerializedObject(combat);
+                soCombat.FindProperty("slashSprite").objectReferenceValue = LoadSprite($"{ArtDir}/VFX/vfx_slash.png");
+                soCombat.FindProperty("powerStrikeSprite").objectReferenceValue = LoadSprite($"{ArtDir}/VFX/vfx_power_strike.png");
+                soCombat.FindProperty("powerStrikeDamageMultiplier").intValue = LootopiaRules.PowerStrikeDamageMultiplier;
+                soCombat.FindProperty("powerStrikeCooldown").floatValue = LootopiaRules.PowerStrikeCooldownSeconds;
+                soCombat.ApplyModifiedPropertiesWithoutUndo();
+
+                var ctrl = julian.GetComponent<PlayerController2D>();
+                if (ctrl != null)
+                {
+                    var soCtrl = new SerializedObject(ctrl);
+                    soCtrl.FindProperty("moveSpeed").floatValue = 6.5f;
+                    soCtrl.FindProperty("allowJump").boolValue = true;
+                    soCtrl.FindProperty("jumpVelocity").floatValue = 9.5f;
+                    soCtrl.FindProperty("dashSpeed").floatValue = 16.5f;
+                    soCtrl.FindProperty("dashDuration").floatValue = LootopiaRules.DashDurationSeconds;
+                    soCtrl.FindProperty("dashCooldown").floatValue = LootopiaRules.DashCooldownSeconds;
+                    soCtrl.FindProperty("maxDashCharges").intValue = LootopiaRules.DashMaxCharges;
+                    soCtrl.FindProperty("groundCheckSize").vector2Value = new Vector2(0.52f, 0.12f);
+                    soCtrl.FindProperty("spawnPoint").objectReferenceValue = null;
+                    soCtrl.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                if (PrefabUtility.IsPartOfPrefabInstance(julian))
+                {
+                    PrefabUtility.ApplyPrefabInstance(julian, InteractionMode.AutomatedAction);
+                }
+
+                if (ctrl != null && spawn != null)
+                {
+                    var soCtrl = new SerializedObject(ctrl);
+                    soCtrl.FindProperty("spawnPoint").objectReferenceValue = spawn.transform;
+                    soCtrl.ApplyModifiedPropertiesWithoutUndo();
+                }
+
+                var camFollow = GameObject.Find("Main Camera")?.GetComponent<CameraFollow2D>();
+                if (camFollow != null)
+                {
+                    var soCam = new SerializedObject(camFollow);
+                    soCam.FindProperty("target").objectReferenceValue = julian.transform;
+                    soCam.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+
+            // 4. Merchant NPC at MarketStall on sidewalk (interactable from the road below)
+            var existingMerchant = GameObject.Find("MerchantNPC");
+            if (existingMerchant != null) Object.DestroyImmediate(existingMerchant);
+            var merchGo = new GameObject("MerchantNPC");
+            merchGo.transform.position = new Vector3(34.8f, SidewalkSurfaceY, 0f);
+            merchGo.transform.localScale = Vector3.one;
+            var merchSr = merchGo.AddComponent<SpriteRenderer>();
+            var merch0 = LoadSprite($"{ArtDir}/Characters/npc_merchant_0.png");
+            var merch1 = LoadSprite($"{ArtDir}/Characters/npc_merchant_1.png");
+            merchSr.sprite = merch0;
+            merchSr.sortingLayerName = "Characters";
+            merchSr.sortingOrder = 1;
+            var merchCtrl = merchGo.AddComponent<MerchantNPC>();
+            var soMerch = new SerializedObject(merchCtrl);
+            soMerch.FindProperty("interactRange").floatValue = 3.2f;
+            var mFrames = soMerch.FindProperty("idleFrames");
+            mFrames.arraySize = 2;
+            mFrames.GetArrayElementAtIndex(0).objectReferenceValue = merch0;
+            mFrames.GetArrayElementAtIndex(1).objectReferenceValue = merch1;
+            soMerch.ApplyModifiedPropertiesWithoutUndo();
+
+            Directory.CreateDirectory("Assets/Lootopia/Prefabs");
+            PrefabUtility.SaveAsPrefabAssetAndConnect(merchGo, "Assets/Lootopia/Prefabs/MerchantNPC.prefab", InteractionMode.AutomatedAction);
+
+            // 5. Enemies (All 4 monster types positioned on the exact same RoadSurfaceY = -0.50 ground plane as Julian!)
+            var existingEnemies = GameObject.Find("Enemies");
+            if (existingEnemies != null) Object.DestroyImmediate(existingEnemies);
+            var enemiesRoot = new GameObject("Enemies");
+            Directory.CreateDirectory("Assets/Lootopia/Prefabs/Enemies");
+
+            // Colliders matched pixel-accurately to each enemy's visible sprite bounds (32 PPU, BottomCenter)
+            GameObject slimePrefab = CreateOrUpdateEnemyPrefab(
+                "Assets/Lootopia/Prefabs/Enemies/Slime.prefab", "Slime", EnemyType.Slime,
+                40, 10, 2.0f, 4.5f, 5.0f, false, ItemId.SlimeGel, 1,
+                new Vector2(0.81f, 0.68f), new Vector2(0f, 0.34f),
+                $"{ArtDir}/Enemies/enemy_slime_0.png", $"{ArtDir}/Enemies/enemy_slime_1.png",
+                $"{ArtDir}/Items/item_slime_gel.png", 3);
+
+            GameObject daminPrefab = CreateOrUpdateEnemyPrefab(
+                "Assets/Lootopia/Prefabs/Enemies/Damin.prefab", "Damin", EnemyType.Damin,
+                55, 14, 2.7f, 5.5f, 7.5f, true, ItemId.CursedEye, 1,
+                new Vector2(0.76f, 0.88f), new Vector2(0f, 0.52f),
+                $"{ArtDir}/Enemies/enemy_damin_0.png", $"{ArtDir}/Enemies/enemy_damin_1.png",
+                $"{ArtDir}/Items/item_cursed_eye.png", 4);
+
+            GameObject goblinPrefab = CreateOrUpdateEnemyPrefab(
+                "Assets/Lootopia/Prefabs/Enemies/Goblin.prefab", "Goblin", EnemyType.Goblin,
+                75, 18, 3.1f, 5.5f, 6.8f, false, ItemId.RustyDagger, 1,
+                new Vector2(0.80f, 1.14f), new Vector2(0f, 0.57f),
+                $"{ArtDir}/Enemies/enemy_goblin_0.png", $"{ArtDir}/Enemies/enemy_goblin_1.png",
+                $"{ArtDir}/Items/item_rusty_dagger.png", 3);
+
+            // Boss Dragon: Maximum HP increased 3x (150 -> 450 HP) while regular monsters remain unchanged
+            GameObject dragonPrefab = CreateOrUpdateEnemyPrefab(
+                "Assets/Lootopia/Prefabs/Enemies/Dragon.prefab", "Dragon", EnemyType.Dragon,
+                150 * LootopiaRules.BossMaxHpMultiplier, 25, 2.5f, 6.0f, 8.5f, false, ItemId.DragonBlood, 1,
+                new Vector2(1.26f, 1.24f), new Vector2(0f, 0.62f),
+                $"{ArtDir}/Enemies/enemy_dragon_0.png", $"{ArtDir}/Enemies/enemy_dragon_1.png",
+                $"{ArtDir}/Items/item_dragon_blood.png", 4);
+
+            // Road-plane enemy placements across all 3 urban districts (RoadSurfaceY = -0.50)
+            SpawnEnemyInstance(slimePrefab, enemiesRoot.transform, "Slime_TownRoad", new Vector3(39.5f, RoadSurfaceY, 0f));
+            SpawnEnemyInstance(slimePrefab, enemiesRoot.transform, "Slime_MidtownWest", new Vector3(58.0f, RoadSurfaceY, 0f));
+            SpawnEnemyInstance(slimePrefab, enemiesRoot.transform, "Slime_MidtownEast", new Vector3(84.0f, RoadSurfaceY, 0f));
+
+            // Damin hovers low squarely over the asphalt road lane (y = -0.36)
+            SpawnEnemyInstance(daminPrefab, enemiesRoot.transform, "Damin_MidtownSky", new Vector3(68.5f, RoadSurfaceY + 0.14f, 0f));
+            SpawnEnemyInstance(daminPrefab, enemiesRoot.transform, "Damin_EastTransit", new Vector3(111.0f, RoadSurfaceY + 0.14f, 0f));
+
+            SpawnEnemyInstance(goblinPrefab, enemiesRoot.transform, "Goblin_Crossroad", new Vector3(98.0f, RoadSurfaceY, 0f));
+            SpawnEnemyInstance(goblinPrefab, enemiesRoot.transform, "Goblin_EastQuarter", new Vector3(122.0f, RoadSurfaceY, 0f));
+
+            // Dragon patrols the high-reward eastern city frontier
+            SpawnEnemyInstance(dragonPrefab, enemiesRoot.transform, "Dragon_EastPlaza", new Vector3(134.0f, RoadSurfaceY, 0f));
+            SpawnEnemyInstance(dragonPrefab, enemiesRoot.transform, "Dragon_EastGate", new Vector3(148.0f, RoadSurfaceY, 0f));
+
+            ConfigureUIReferenceAssets();
+
+            // 6. Wire LootopiaUIManager & update ControlsHint with Pocket GUI theme
+            var hud = GameObject.Find("HUD_Canvas");
+            if (hud != null)
+            {
+                var canvas = hud.GetComponent<Canvas>();
+                if (canvas != null) canvas.pixelPerfect = false;
+                var scaler = hud.GetComponent<CanvasScaler>();
+                if (scaler != null)
+                {
+                    scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                    scaler.referenceResolution = new Vector2(1920f, 1080f);
+                    scaler.matchWidthOrHeight = 0.5f;
+                    scaler.referencePixelsPerUnit = 100f;
+                    scaler.dynamicPixelsPerUnit = 2f;
+                }
+
+                var uiMgr = hud.GetComponent<LootopiaUIManager>();
+                if (uiMgr == null) uiMgr = hud.AddComponent<LootopiaUIManager>();
+                var soUi = new SerializedObject(uiMgr);
+                soUi.FindProperty("panelSprite").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_cream.png");
+                soUi.FindProperty("lumenIcon").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_coin.png");
+                soUi.FindProperty("heartIcon").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_heart.png");
+                soUi.FindProperty("slimeGelSprite").objectReferenceValue = LoadSprite($"{ArtDir}/Items/item_slime_gel.png");
+                soUi.FindProperty("cursedEyeSprite").objectReferenceValue = LoadSprite($"{ArtDir}/Items/item_cursed_eye.png");
+                soUi.FindProperty("rustyDaggerSprite").objectReferenceValue = LoadSprite($"{ArtDir}/Items/item_rusty_dagger.png");
+                soUi.FindProperty("dragonBloodSprite").objectReferenceValue = LoadSprite($"{ArtDir}/Items/item_dragon_blood.png");
+                soUi.FindProperty("merchantPortrait").objectReferenceValue = LoadSprite($"{ArtDir}/Characters/npc_merchant_0.png");
+
+                soUi.FindProperty("panelCream").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_cream.png");
+                soUi.FindProperty("panelPeach").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_peach.png");
+                soUi.FindProperty("panelGold").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_gold.png");
+                soUi.FindProperty("panelOrange").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_orange.png");
+                soUi.FindProperty("panelPink").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_pink.png");
+                soUi.FindProperty("panelBerry").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_berry.png");
+                soUi.FindProperty("panelCyan").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_cyan.png");
+                soUi.FindProperty("panelBlue").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_blue.png");
+                soUi.FindProperty("panelMint").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_mint.png");
+                soUi.FindProperty("panelTeal").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_teal.png");
+                soUi.FindProperty("panelGrey").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_grey.png");
+                soUi.FindProperty("panelNavy").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_navy.png");
+
+                soUi.FindProperty("cardCream").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_card_cream.png");
+                soUi.FindProperty("cardPeach").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_card_peach.png");
+                soUi.FindProperty("cardGold").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_card_gold.png");
+                soUi.FindProperty("cardCyan").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_card_cyan.png");
+
+                soUi.FindProperty("hpFillSprite").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_hp_fill_berry.png");
+                soUi.FindProperty("sliderTrackSprite").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_slider_track.png");
+                soUi.FindProperty("sliderHandleSprite").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_slider_handle.png");
+                soUi.FindProperty("closeBtnSprite").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_iconbtn_close.png");
+                soUi.FindProperty("closeBtnHoverSprite").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_iconbtn_close_hover.png");
+
+                soUi.FindProperty("iconHeart").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_heart.png");
+                soUi.FindProperty("iconCoin").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_coin.png");
+                soUi.FindProperty("iconBag").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_bag.png");
+                soUi.FindProperty("iconWallet").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_wallet.png");
+                soUi.FindProperty("iconExchange").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_exchange.png");
+                soUi.FindProperty("iconEdu").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_edu.png");
+                soUi.FindProperty("iconSettings").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_settings.png");
+                soUi.FindProperty("iconExit").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_exit.png");
+                soUi.FindProperty("iconMail").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_icon_mail.png");
+                soUi.FindProperty("iconSkillDash").objectReferenceValue = LoadSprite($"{ArtDir}/UI/icon_skill_dash.png");
+                soUi.FindProperty("iconSkillPowerStrike").objectReferenceValue = LoadSprite($"{ArtDir}/UI/icon_skill_power_strike.png");
+                soUi.ApplyModifiedPropertiesWithoutUndo();
+
+                // Style ControlsHint pill with Pocket GUI Navy frame + crisp TMP SDF text
+                var hintObj = hud.transform.Find("ControlsHint");
+                if (hintObj != null)
+                {
+                    var hintImg = hintObj.GetComponent<Image>();
+                    if (hintImg != null)
+                    {
+                        hintImg.sprite = LoadSprite($"{UiRefDir}/ui_panel_navy.png");
+                        hintImg.type = Image.Type.Sliced;
+                        hintImg.color = Color.white;
+                    }
+                }
+
+                var hintTextTransform = hud.transform.Find("ControlsHint/Text");
+                if (hintTextTransform != null)
+                {
+                    var legacyText = hintTextTransform.GetComponent<Text>();
+                    if (legacyText != null) Object.DestroyImmediate(legacyText);
+                    var tmp = hintTextTransform.GetComponent<TextMeshProUGUI>();
+                    if (tmp == null) tmp = hintTextTransform.gameObject.AddComponent<TextMeshProUGUI>();
+                    var primaryFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(LootopiaTextOptimizer.PrimaryFontAssetPath);
+                    tmp.text = "A/D: Jalan   Left Shift: Dash   J/Klik: Serang   Q: Power Strike   R: Potion   E: Merchant   I/X/H: Menu";
+                    tmp.color = new Color32(255, 254, 230, 255);
+                    tmp.alignment = TextAlignmentOptions.Center;
+                    if (primaryFont != null) tmp.font = primaryFont;
+                    LootopiaTypography.ApplyStyle(tmp, LootopiaTextStyle.Caption, 21f);
+                }
+            }
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Debug.Log("[LootopiaSceneBuilder] Full game systems populated on horizontal ground plane.");
+        }
+
+        private static GameObject CreateOrUpdateEnemyPrefab(
+            string prefabPath, string name, EnemyType type,
+            int maxHp, int dmg, float speed, float patrolRange, float detectRange, bool isFlying,
+            ItemId dropItem, int dropQty, Vector2 colSize, Vector2 colOffset,
+            string sprite0Path, string sprite1Path, string dropSpritePath, int sortingOrder)
+        {
+            var temp = new GameObject(name);
+            var sr = temp.AddComponent<SpriteRenderer>();
+            var sp0 = LoadSprite(sprite0Path);
+            var sp1 = LoadSprite(sprite1Path);
+            sr.sprite = sp0;
+            sr.sortingLayerName = "Characters";
+            sr.sortingOrder = sortingOrder;
+
+            var rb = temp.AddComponent<Rigidbody2D>();
+            rb.bodyType = RigidbodyType2D.Dynamic;
+            rb.freezeRotation = true;
+            rb.gravityScale = isFlying ? 0f : 2.5f;
+            rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+            var col = temp.AddComponent<BoxCollider2D>();
+            col.size = colSize;
+            col.offset = colOffset;
+            col.isTrigger = isFlying;
+            if (!isFlying)
+            {
+                col.sharedMaterial = EnsureNoFrictionMaterial();
+            }
+
+            var ctrl = temp.AddComponent<EnemyController2D>();
+            var so = new SerializedObject(ctrl);
+            so.FindProperty("enemyType").enumValueIndex = (int)type;
+            so.FindProperty("maxHp").intValue = maxHp;
+            so.FindProperty("contactDamage").intValue = dmg;
+            so.FindProperty("moveSpeed").floatValue = speed;
+            so.FindProperty("patrolRange").floatValue = patrolRange;
+            so.FindProperty("detectRange").floatValue = detectRange;
+            so.FindProperty("isFlying").boolValue = isFlying;
+            so.FindProperty("dropItem").enumValueIndex = (int)dropItem;
+            so.FindProperty("dropQuantity").intValue = dropQty;
+            so.FindProperty("dropSprite").objectReferenceValue = LoadSprite(dropSpritePath);
+            var frames = so.FindProperty("animFrames");
+            frames.arraySize = 2;
+            frames.GetArrayElementAtIndex(0).objectReferenceValue = sp0;
+            frames.GetArrayElementAtIndex(1).objectReferenceValue = sp1;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(temp, prefabPath);
+            Object.DestroyImmediate(temp);
+            return prefab;
+        }
+
+        private static void SpawnEnemyInstance(GameObject prefab, Transform parent, string instanceName, Vector3 position)
+        {
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            inst.name = instanceName;
+            inst.transform.position = position;
+            inst.transform.localScale = Vector3.one;
+        }
+
+        private static Tile EnsureTile(string tileName, string spritePath, Tile.ColliderType colliderType)
+        {
+            Directory.CreateDirectory(TilesDir);
+            string assetPath = $"{TilesDir}/{tileName}.asset";
+            Tile tile = AssetDatabase.LoadAssetAtPath<Tile>(assetPath);
+            if (tile == null)
+            {
+                tile = ScriptableObject.CreateInstance<Tile>();
+                AssetDatabase.CreateAsset(tile, assetPath);
+            }
+
+            tile.sprite = LoadSprite(spritePath);
+            tile.colliderType = colliderType;
+            EditorUtility.SetDirty(tile);
+            AssetDatabase.SaveAssets();
+            return tile;
+        }
+
+        private static PhysicsMaterial2D EnsureNoFrictionMaterial()
+        {
+            Directory.CreateDirectory(PhysicsDir);
+            string assetPath = $"{PhysicsDir}/NoFriction.physicsMaterial2D";
+            var mat = AssetDatabase.LoadAssetAtPath<PhysicsMaterial2D>(assetPath);
+            if (mat == null)
+            {
+                mat = new PhysicsMaterial2D("NoFriction");
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            mat.friction = 0f;
+            mat.bounciness = 0f;
+            EditorUtility.SetDirty(mat);
+            AssetDatabase.SaveAssets();
+            return mat;
+        }
+
+        private static Sprite LoadSprite(string assetPath)
+        {
+            Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+            if (sp == null)
+            {
+                Debug.LogWarning($"[LootopiaSceneBuilder] Sprite not found at '{assetPath}'. Run 'Lootopia/1. Generate Placeholder Art' first.");
+            }
+            return sp;
+        }
+
+        private static void CreateBuilding(Transform parent, string name, Sprite sprite, float x, float y, int sortingOrder, string rooftopSignText, float scale = 1f)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(x, y, 0f);
+            go.transform.localScale = Vector3.one * scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingLayerName = "Midground";
+            sr.sortingOrder = sortingOrder;
+
+            // Trigger footprint collider so building bounds/entrances are defined without blocking horizontal walking
+            var col = go.AddComponent<BoxCollider2D>();
+            col.isTrigger = true;
+            if (sprite != null)
+            {
+                col.size = new Vector2(sprite.bounds.size.x * 0.85f, sprite.bounds.size.y * 0.65f);
+                col.offset = new Vector2(0f, sprite.bounds.size.y * 0.325f);
+            }
+
+            if (!string.IsNullOrEmpty(rooftopSignText) && sprite != null)
+            {
+                var signGo = new GameObject("RooftopSign");
+                signGo.transform.SetParent(go.transform, false);
+                float signY = sprite.bounds.size.y - (rooftopSignText == "LOOTOPIA" ? 0.32f : 0.25f);
+                signGo.transform.localPosition = new Vector3(0f, signY, 0f);
+                var tmp = signGo.AddComponent<TextMeshPro>();
+                tmp.text = rooftopSignText;
+                tmp.alignment = TextAlignmentOptions.Center;
+                tmp.color = rooftopSignText == "LOOTOPIA"
+                    ? new Color(0.68f, 0.96f, 0.94f, 1f)
+                    : new Color(0.45f, 0.22f, 0.32f, 1f);
+                LootopiaTypography.ApplyStyle(tmp, LootopiaTextStyle.Heading, rooftopSignText == "LOOTOPIA" ? 3.2f : 2.6f);
+                tmp.rectTransform.sizeDelta = new Vector2(3.0f, 0.8f);
+                var mr = signGo.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    mr.sortingLayerName = "Midground";
+                    mr.sortingOrder = sortingOrder + 1;
+                }
+            }
+        }
+
+        private static Sprite CreateSolidWhiteSprite()
+        {
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            var cols = new[] { Color.white, Color.white, Color.white, Color.white };
+            tex.SetPixels(cols);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 2f);
+        }
+
+        private static void CreateProp(Transform parent, string name, Sprite sprite, float x, float y, string sortingLayer, int sortingOrder, float scale = 1f)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(x, y, 0f);
+            go.transform.localScale = Vector3.one * scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingLayerName = sortingLayer;
+            sr.sortingOrder = sortingOrder;
+        }
+
+        private static void CreateLamp(Transform parent, Vector3 pos, Sprite sprite, int index, float scale = 1f)
+        {
+            var go = new GameObject($"StreetLamp_{index}");
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.localScale = Vector3.one * scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingLayerName = "Midground";
+            sr.sortingOrder = 6;
+
+            var lightGo = new GameObject("LampLight");
+            lightGo.transform.SetParent(go.transform, false);
+            lightGo.transform.localPosition = new Vector3(0.28f, 2.78f, 0f);
+            var light = lightGo.AddComponent<Light2D>();
+            light.lightType = Light2D.LightType.Point;
+            light.color = new Color(1f, 0.90f, 0.65f, 1f);
+            light.pointLightOuterRadius = 4.5f;
+            light.intensity = 0.45f;
+            ApplyAllSortingLayersToLight(light);
+        }
+
+        private static void ApplyAllSortingLayersToLight(Light2D light)
+        {
+            if (light == null) return;
+            var so = new SerializedObject(light);
+            var prop = so.FindProperty("m_ApplyToSortingLayers");
+            if (prop != null && prop.isArray)
+            {
+                var layers = SortingLayer.layers;
+                prop.arraySize = layers.Length;
+                for (int i = 0; i < layers.Length; i++)
+                {
+                    prop.GetArrayElementAtIndex(i).intValue = layers[i].id;
+                }
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        private static void CreateCrystal(Transform parent, Vector3 pos, Sprite sprite, float phaseOffset)
+        {
+            var go = new GameObject("CityCrystal");
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingLayerName = "Midground";
+            sr.sortingOrder = 5;
+            var bob = go.AddComponent<FloatingBob>();
+            var so = new SerializedObject(bob);
+            so.FindProperty("phaseOffset").floatValue = phaseOffset;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void CreateParallaxSprite(Transform parent, string name, string spritePath, Vector3 pos, Vector2 size, string sortingLayer, int order, float factorX, float factorY, float scaleY = 1f)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.localScale = new Vector3(1f, scaleY, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadSprite(spritePath);
+            sr.drawMode = SpriteDrawMode.Tiled;
+            sr.size = size;
+            sr.sortingLayerName = sortingLayer;
+            sr.sortingOrder = order;
+
+            var parallax = go.AddComponent<ParallaxLayer>();
+            var so = new SerializedObject(parallax);
+            so.FindProperty("factorX").floatValue = factorX;
+            so.FindProperty("factorY").floatValue = factorY;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void CreateWall(Transform parent, string name, Vector3 pos, Vector2 size, int layer)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.layer = layer;
+            var col = go.AddComponent<BoxCollider2D>();
+            col.size = size;
+        }
+
+        private static TextMeshProUGUI CreateTmpTextObject(
+            Transform parent, string name, string textValue, TMP_FontAsset fontAsset,
+            LootopiaTextStyle style, float fontSize, Color color, TextAlignmentOptions alignment,
+            Vector2 anchorPos, Vector2 size)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorPos;
+            rt.anchorMax = anchorPos;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = size;
+
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.text = textValue;
+            tmp.color = color;
+            tmp.alignment = alignment;
+            if (fontAsset != null) tmp.font = fontAsset;
+            LootopiaTypography.ApplyStyle(tmp, style, fontSize);
+            return tmp;
+        }
+
+        private static Button CreateMenuButton(
+            Transform parent, string name, string label, TMP_FontAsset fontAsset,
+            Sprite panelSprite, Color textColor, Vector2 anchorPos, Vector2 size, Sprite icon = null)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorPos;
+            rt.anchorMax = anchorPos;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = size;
+
+            var img = go.AddComponent<Image>();
+            img.sprite = panelSprite;
+            img.type = Image.Type.Sliced;
+            img.color = Color.white;
+
+            var btn = go.AddComponent<Button>();
+            var colors = btn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(0.92f, 0.97f, 1f, 1f);
+            colors.pressedColor = new Color(0.76f, 0.75f, 0.84f, 1f);
+            colors.disabledColor = new Color(0.72f, 0.72f, 0.76f, 0.65f);
+            btn.colors = colors;
+
+            float leftPad = 18f;
+            if (icon != null)
+            {
+                var iconGo = new GameObject("Icon");
+                iconGo.transform.SetParent(go.transform, false);
+                var irt = iconGo.AddComponent<RectTransform>();
+                irt.anchorMin = new Vector2(0f, 0.5f);
+                irt.anchorMax = new Vector2(0f, 0.5f);
+                irt.offsetMin = new Vector2(24f, -20f);
+                irt.offsetMax = new Vector2(64f, 20f);
+                var iImg = iconGo.AddComponent<Image>();
+                iImg.sprite = icon;
+                iImg.preserveAspect = true;
+                iImg.raycastTarget = false;
+                leftPad = 70f;
+            }
+
+            var labelGo = new GameObject("Text");
+            labelGo.transform.SetParent(go.transform, false);
+            var labelRt = labelGo.AddComponent<RectTransform>();
+            labelRt.anchorMin = Vector2.zero;
+            labelRt.anchorMax = Vector2.one;
+            labelRt.offsetMin = new Vector2(leftPad, 6f);
+            labelRt.offsetMax = new Vector2(-24f, -6f);
+
+            var tmp = labelGo.AddComponent<TextMeshProUGUI>();
+            tmp.text = label;
+            tmp.color = textColor;
+            tmp.alignment = TextAlignmentOptions.Center;
+            if (fontAsset != null) tmp.font = fontAsset;
+            LootopiaTypography.ApplyStyle(tmp, LootopiaTextStyle.Button, 32f);
+
+            return btn;
+        }
+    }
+}

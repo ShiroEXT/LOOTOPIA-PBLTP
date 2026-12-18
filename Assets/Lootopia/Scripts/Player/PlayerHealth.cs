@@ -1,0 +1,219 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace Lootopia
+{
+    public class PlayerHealth : MonoBehaviour
+    {
+        [SerializeField] private int maxHp = LootopiaRules.PlayerMaxHp;
+        [SerializeField] private float invulnerabilityDuration = LootopiaRules.HitInvulnerabilitySeconds;
+
+        public int MaxHp => maxHp;
+        public int CurrentHp { get; private set; }
+        public bool IsInvulnerable => invulnTimer > 0f;
+        public bool IsDead { get; private set; }
+
+        public event Action<int, int> OnHealthChanged;
+        public event Action OnDied;
+
+        private float invulnTimer;
+        private SpriteRenderer sr;
+        private PlayerController2D controller;
+        private PlayerCombat combat;
+        private Coroutine flashRoutine;
+        private Coroutine deathAnimRoutine;
+
+        private void Awake()
+        {
+            maxHp = LootopiaRules.PlayerMaxHp;
+            invulnerabilityDuration = Mathf.Max(0.1f, invulnerabilityDuration);
+            CurrentHp = maxHp;
+            IsDead = false;
+            sr = GetComponent<SpriteRenderer>();
+            controller = GetComponent<PlayerController2D>();
+            combat = GetComponent<PlayerCombat>();
+        }
+
+        private void Start()
+        {
+            OnHealthChanged?.Invoke(CurrentHp, maxHp);
+        }
+
+        private void Update()
+        {
+            if (invulnTimer > 0f)
+            {
+                invulnTimer = Mathf.Max(0f, invulnTimer - Time.deltaTime);
+            }
+        }
+
+        public bool TakeDamage(int amount, Vector2 knockbackImpulse, bool isBossAttack = false)
+        {
+            if (amount <= 0 || invulnTimer > 0f || IsDead) return false;
+            var gsm = GameStateManager.Instance;
+            if (gsm != null && (gsm.CurrentState != GameState.Playing || gsm.IsGameplayBlocked)) return false;
+
+            // Regular monsters always deal strictly 1 HP per hit; Boss attacks deal their full 3x scaled damage
+            int appliedDamage = isBossAttack ? Mathf.Max(1, amount) : LootopiaRules.DamagePerEnemyHit;
+            CurrentHp = Mathf.Clamp(CurrentHp - appliedDamage, 0, maxHp);
+            invulnTimer = invulnerabilityDuration;
+            OnHealthChanged?.Invoke(CurrentHp, maxHp);
+
+            gsm?.Sfx?.Play(SfxType.PlayerHurt);
+            VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.7f, new Color(1f, 0.35f, 0.45f, 1f), 8, 3.5f);
+
+            if (CurrentHp <= 0)
+            {
+                IsDead = true;
+                invulnTimer = 0f;
+                controller?.CancelDash(false);
+                combat?.CancelActiveSkills(false);
+                OnDied?.Invoke();
+                if (gsm != null)
+                {
+                    gsm.HandlePlayerDeath(this);
+                }
+                else
+                {
+                    RespawnFullHealth();
+                }
+                return true;
+            }
+
+            if (controller != null && !controller.IsDashing)
+            {
+                controller.ApplyKnockback(knockbackImpulse, 0.22f);
+            }
+
+            if (flashRoutine != null) StopCoroutine(flashRoutine);
+            flashRoutine = StartCoroutine(HurtInvulnFeedback());
+
+            return true;
+        }
+
+        public void PlayDeathAnimation(float duration)
+        {
+            if (flashRoutine != null)
+            {
+                StopCoroutine(flashRoutine);
+                flashRoutine = null;
+            }
+            if (deathAnimRoutine != null) StopCoroutine(deathAnimRoutine);
+            deathAnimRoutine = StartCoroutine(DeathAnimCoroutine(duration));
+        }
+
+        private IEnumerator DeathAnimCoroutine(float duration)
+        {
+            float d = Mathf.Max(0.2f, duration);
+            float elapsed = 0f;
+            VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.6f, new Color(0.95f, 0.32f, 0.48f, 1f), 14, 4.5f);
+            while (elapsed < d)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / d);
+                transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -75f, t));
+                if (sr != null)
+                {
+                    sr.color = new Color(1f, 0.4f * (1f - t), 0.45f * (1f - t), Mathf.Lerp(1f, 0.25f, t));
+                }
+                yield return null;
+            }
+            deathAnimRoutine = null;
+        }
+
+        public void RespawnAtCheckpoint(float respawnInvulnerability = 1.6f)
+        {
+            StopVisualRoutines();
+            IsDead = false;
+            CurrentHp = maxHp;
+            invulnTimer = Mathf.Max(invulnerabilityDuration, respawnInvulnerability);
+            transform.rotation = Quaternion.identity;
+            transform.localScale = Vector3.one;
+            if (sr != null) sr.color = Color.white;
+            controller?.CancelDash(false);
+            combat?.CancelActiveSkills(false);
+            controller?.Respawn();
+            OnHealthChanged?.Invoke(CurrentHp, maxHp);
+            flashRoutine = StartCoroutine(InvulnBlink(invulnTimer));
+        }
+
+        public void ResetForNewRun()
+        {
+            StopVisualRoutines();
+            IsDead = false;
+            CurrentHp = maxHp;
+            invulnTimer = 0f;
+            transform.rotation = Quaternion.identity;
+            transform.localScale = Vector3.one;
+            if (sr != null) sr.color = Color.white;
+            controller?.CancelDash(true);
+            combat?.CancelActiveSkills(true);
+            controller?.Respawn();
+            OnHealthChanged?.Invoke(CurrentHp, maxHp);
+        }
+
+        public void RespawnFullHealth()
+        {
+            RespawnAtCheckpoint(invulnerabilityDuration);
+        }
+
+        private void StopVisualRoutines()
+        {
+            if (flashRoutine != null)
+            {
+                StopCoroutine(flashRoutine);
+                flashRoutine = null;
+            }
+            if (deathAnimRoutine != null)
+            {
+                StopCoroutine(deathAnimRoutine);
+                deathAnimRoutine = null;
+            }
+        }
+
+        private IEnumerator InvulnBlink(float duration)
+        {
+            if (sr == null) yield break;
+            float elapsed = 0f;
+            bool dim = false;
+            while (elapsed < duration && !IsDead)
+            {
+                dim = !dim;
+                sr.color = dim ? new Color(1f, 1f, 1f, 0.55f) : Color.white;
+                yield return new WaitForSeconds(0.1f);
+                elapsed += 0.1f;
+            }
+            if (sr != null && !IsDead) sr.color = Color.white;
+            flashRoutine = null;
+        }
+
+        public void Heal(int amount)
+        {
+            if (amount <= 0 || IsDead) return;
+            CurrentHp = Mathf.Clamp(CurrentHp + amount, 0, maxHp);
+            OnHealthChanged?.Invoke(CurrentHp, maxHp);
+        }
+
+        private IEnumerator HurtInvulnFeedback()
+        {
+            if (sr == null) yield break;
+            sr.color = new Color(1f, 0.42f, 0.48f, 0.92f);
+            yield return new WaitForSeconds(0.09f);
+
+            bool dim = true;
+            while (invulnTimer > 0f && !IsDead)
+            {
+                sr.color = dim ? new Color(1f, 1f, 1f, 0.40f) : Color.white;
+                dim = !dim;
+                yield return new WaitForSeconds(0.08f);
+            }
+
+            if (sr != null && !IsDead)
+            {
+                sr.color = Color.white;
+            }
+            flashRoutine = null;
+        }
+    }
+}

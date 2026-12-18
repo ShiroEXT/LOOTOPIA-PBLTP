@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Lootopia
+{
+    public enum GameLanguage
+    {
+        Indonesian = 0,
+        English = 1
+    }
+
+    /// <summary>
+    /// Centralized bilingual localization system (Indonesian & English).
+    /// Uses string keys, persists selection in PlayerPrefs, and notifies all active UI immediately.
+    /// Easily extensible to additional languages by adding columns to the entry table.
+    /// </summary>
+    public static class LootopiaLocalization
+    {
+        public const string PrefLanguageKey = "Lootopia_Language";
+
+        private static bool initialized;
+        private static GameLanguage currentLanguage = GameLanguage.Indonesian;
+
+        public static event Action<GameLanguage> OnLanguageChanged;
+
+        public static GameLanguage CurrentLanguage
+        {
+            get
+            {
+                EnsureInitialized();
+                return currentLanguage;
+            }
+        }
+
+        public static bool IsEnglish => CurrentLanguage == GameLanguage.English;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            initialized = false;
+            currentLanguage = GameLanguage.Indonesian;
+            OnLanguageChanged = null;
+        }
+
+        public static void EnsureInitialized()
+        {
+            if (initialized) return;
+            int saved = PlayerPrefs.GetInt(PrefLanguageKey, (int)GameLanguage.Indonesian);
+            currentLanguage = saved == (int)GameLanguage.English ? GameLanguage.English : GameLanguage.Indonesian;
+            initialized = true;
+        }
+
+        public static void SetLanguage(GameLanguage language, bool save = true)
+        {
+            EnsureInitialized();
+            if (currentLanguage == language)
+            {
+                if (save)
+                {
+                    PlayerPrefs.SetInt(PrefLanguageKey, (int)language);
+                    PlayerPrefs.Save();
+                }
+                return;
+            }
+
+            currentLanguage = language;
+            if (save)
+            {
+                PlayerPrefs.SetInt(PrefLanguageKey, (int)language);
+                PlayerPrefs.Save();
+            }
+            OnLanguageChanged?.Invoke(currentLanguage);
+        }
+
+        public static void ReloadFromPreferences()
+        {
+            initialized = false;
+            EnsureInitialized();
+            OnLanguageChanged?.Invoke(currentLanguage);
+        }
+
+        public static string Get(string key)
+        {
+            EnsureInitialized();
+            if (string.IsNullOrEmpty(key)) return string.Empty;
+            if (Table.TryGetValue(key, out var entry))
+            {
+                return currentLanguage == GameLanguage.English ? entry.en : entry.id;
+            }
+            return key;
+        }
+
+        public static string Format(string key, params object[] args)
+        {
+            string pattern = Get(key);
+            try
+            {
+                return string.Format(pattern, args);
+            }
+            catch
+            {
+                return pattern;
+            }
+        }
+
+        private static readonly Dictionary<string, (string id, string en)> Table = new Dictionary<string, (string id, string en)>
+        {
+            // Main Menu
+            { "menu_subtitle", ("Berburu Monster  •  Jual Material  •  Belajar Kripto", "Hunt Monsters  •  Trade Materials  •  Learn Crypto") },
+            { "menu_play", ("Mulai Permainan", "Play Game") },
+            { "menu_settings", ("Pengaturan", "Settings") },
+            { "menu_exit", ("Keluar", "Exit") },
+            { "menu_resume", ("Lanjutkan Petualangan", "Resume Adventure") },
+            { "menu_main_menu", ("Kembali ke Menu", "Return to Menu") },
+            { "menu_back", ("Kembali", "Back") },
+            { "menu_close_esc", ("Tutup [Esc]", "Close [Esc]") },
+            { "menu_version", ("Lootopia v2.2  •  Edisi Bilingual", "Lootopia v2.2  •  Bilingual Edition") },
+
+            // Settings
+            { "settings_title", ("PENGATURAN", "SETTINGS") },
+            { "settings_language", ("BAHASA / LANGUAGE", "LANGUAGE / BAHASA") },
+            { "settings_lang_id", ("Indonesia", "Indonesia") },
+            { "settings_lang_en", ("English", "English") },
+            { "settings_audio", ("Audio", "Audio") },
+            { "settings_volume", ("Volume Utama: {0}%", "Master Volume: {0}%") },
+            { "settings_sfx_on", ("Efek Suara (SFX): AKTIF", "Sound Effects (SFX): ON") },
+            { "settings_sfx_off", ("Efek Suara (SFX): NONAKTIF", "Sound Effects (SFX): OFF") },
+            { "settings_controls_label", ("Kontrol", "Controls") },
+
+            // Gameplay HUD & Controls
+            { "hud_lives", ("Nyawa {0}/{1}", "Lives {0}/{1}") },
+            { "hud_portfolio", ("Portofolio: {0:0.00} LMN  (P/L {1:+0.00;-0.00;0.00})  |  Net: {2:0.00}", "Portfolio: {0:0.00} LMN  (P/L {1:+0.00;-0.00;0.00})  |  Net: {2:0.00}") },
+            { "hud_news_prefix", ("Berita Pasar: {0}", "Market News: {0}") },
+            { "hud_btn_inventory", ("Tas [I]", "Bag [I]") },
+            { "hud_btn_merchant", ("Pedagang", "Merchant") },
+            { "hud_btn_wallet", ("Wallet", "Wallet") },
+            { "hud_btn_exchange", ("Exchange [X]", "Exchange [X]") },
+            { "hud_btn_edu", ("Edukasi [H]", "Guide [H]") },
+            { "hud_btn_pause", ("Pause", "Pause") },
+            { "hud_controls_hint", ("A/D: Jalan   Left Shift: Dash   J/Klik: Serang   Q: Power Strike   Space: Lompat   E: Merchant   I/X/H: Menu", "A/D: Move   Left Shift: Dash   J/Click: Attack   Q: Power Strike   Space: Jump   E: Merchant   I/X/H: Menus") },
+
+            // Skills & Combat
+            { "skill_dash", ("DASH", "DASH") },
+            { "skill_power_strike", ("POWER STRIKE", "POWER STRIKE") },
+            { "skill_ready", ("SIAP", "READY") },
+            { "boss_hp_label", ("BOSS {0}  {1}/{2} ({3}%)", "BOSS {0}  {1}/{2} ({3}%)") },
+            { "npc_prompt", ("[E] Merchant", "[E] Merchant") },
+            { "npc_speaker", ("MERCHANT KOTA", "CITY MERCHANT") },
+
+            // Items & Descriptions
+            { "item_slime_gel_name", ("Slime Gel", "Slime Gel") },
+            { "item_slime_gel_desc", ("Gel bercahaya dari Slime kota. Material dasar bernilai stabil.", "Glowing gel from city Slimes. A steady basic trade material.") },
+            { "item_cursed_eye_name", ("Cursed Eye", "Cursed Eye") },
+            { "item_cursed_eye_desc", ("Mata terkutuk dari Damin, monster terbang bermata satu.", "A cursed eye dropped by Damin, the one-eyed flying monster.") },
+            { "item_rusty_dagger_name", ("Rusty Dagger", "Rusty Dagger") },
+            { "item_rusty_dagger_desc", ("Belati berkarat milik Goblin jalanan. Dicari para kolektor.", "A rusty blade carried by street Goblins. Valued by collectors.") },
+            { "item_dragon_blood_name", ("Dragon Blood", "Dragon Blood") },
+            { "item_dragon_blood_desc", ("Darah Boss Dragon yang langka dan berenergi tinggi. Nilai jual tertinggi.", "Rare high-energy Boss Dragon blood. Highest market sell value.") },
+
+            // Inventory
+            { "inv_title", ("TAS MATERIAL", "MATERIAL INVENTORY") },
+            { "inv_price_per", ("{0:0} LMN/pcs", "{0:0} LMN/ea") },
+            { "inv_summary", ("Total Item: {0}   |   Estimasi Nilai Jual: {1:0.##} LMN   •   Temui Merchant [E]", "Total Items: {0}   |   Est. Sell Value: {1:0.##} LMN   •   Visit Merchant [E]") },
+
+            // Merchant / Marketplace
+            { "merch_title", ("MERCHANT KOTA — PASAR MATERIAL", "CITY MERCHANT — MARKETPLACE") },
+            { "merch_greeting_default", ("\"Bawa material hasil buruanmu ke sini! Setiap penjualan langsung masuk ke Dompet Digital Lumen.\"", "\"Bring your monster loot here! Every sale goes straight to your Digital Wallet.\"") },
+            { "merch_balance_bar", ("Saldo Digital: {0:0.00} LMN    |    Estimasi Nilai Tas: {1:0.##} LMN", "Digital Balance: {0:0.00} LMN    |    Est. Bag Value: {1:0.##} LMN") },
+            { "merch_row_info", ("<b>{0}</b>   •   Milik: <b>{1}</b>   •   Harga: <b>{2:0} LMN</b>", "<b>{0}</b>   •   Owned: <b>{1}</b>   •   Price: <b>{2:0} LMN</b>") },
+            { "merch_sell_1", ("Jual 1", "Sell 1") },
+            { "merch_sell_selected", ("Jual ({0})", "Sell ({0})") },
+            { "merch_total_preview", ("Total: +{0:0} LMN", "Total: +{0:0} LMN") },
+            { "merch_sell_all", ("Jual Semua", "Sell All") },
+            { "merch_sell_everything", ("Jual Semua Material Sekaligus", "Sell All Materials") },
+            { "merch_thanks_1", ("\"Terima kasih, Julian! {0}.\"", "\"Thank you, Julian! {0}.\"") },
+            { "merch_thanks_all", ("\"Transaksi mantap! {0}.\"", "\"Great trade! {0}.\"") },
+            { "merch_thanks_everything", ("\"Semua material diborong! +{0:0.##} LMN langsung masuk ke Wallet kamu.\"", "\"All materials bought! +{0:0.##} LMN added straight to your Wallet.\"") },
+            { "merch_err_no_item", ("Tidak ada material untuk dijual.", "No materials available to sell.") },
+            { "merch_err_empty_bag", ("Tas Anda kosong! Buru monster terlebih dahulu.", "Your inventory is empty! Hunt monsters first.") },
+
+            // Dialogue
+            { "dlg_open_shop", ("Buka Pasar Material", "Open Marketplace") },
+            { "dlg_next_tip", ("Tips Pasar", "Market Tips") },
+            { "dlg_tip_0", ("\"Selamat datang di kios kota, Julian! Kumpulkan Slime Gel (10), Cursed Eye (25), Rusty Dagger (60), dan Dragon Blood (150) lalu jual di sini menuju 2.000 Lumen!\"", "\"Welcome to the city stall, Julian! Collect Slime Gel (10), Cursed Eye (25), Rusty Dagger (60), and Dragon Blood (150), then sell them here to reach 2,000 Lumen!\"") },
+            { "dlg_tip_1", ("\"Tips Merchant: Aset kripto yang belum dijual belum dihitung sebagai saldo Lumen kemenangan. Jual saat harga menguntungkan untuk merealisasikan profit!\"", "\"Merchant Tip: Unsold crypto does not count toward the 2,000 Lumen victory goal. Sell at favorable prices to realize your profit!\"") },
+            { "dlg_tip_2", ("\"Perhatikan ticker Berita Pasar di pojok kanan atas! Saat Boss Dragon dikalahkan atau area baru terbuka, pasar kripto bisa bergejolak tajam.\"", "\"Watch the Market News ticker at the top right! When the Boss Dragon falls or a new area opens, crypto prices can swing sharply.\"") },
+
+            // Wallet
+            { "wallet_title", ("DOMPET DIGITAL & PORTOFOLIO", "DIGITAL WALLET & PORTFOLIO") },
+            { "wallet_kpi_lumen", ("<size=17><color=#444268>SALDO LUMEN</color></size>\n<b>{0:0.00} LMN</b>", "<size=17><color=#444268>LUMEN BALANCE</color></size>\n<b>{0:0.00} LMN</b>") },
+            { "wallet_kpi_portfolio", ("<size=17><color=#444268>PORTOFOLIO KRIPTO</color></size>\n<b>{0:0.00} LMN</b>  <size=18><color={1}>({2:+0.00;-0.00;0.00})</color></size>", "<size=17><color=#444268>CRYPTO PORTFOLIO</color></size>\n<b>{0:0.00} LMN</b>  <size=18><color={1}>({2:+0.00;-0.00;0.00})</color></size>") },
+            { "wallet_kpi_networth", ("<size=17><color=#444268>TOTAL KEKAYAAN</color></size>\n<b>{0:0.00} LMN</b>  <size=17><color=#444268>(Realized {1:+0.00;-0.00;0.00})</color></size>", "<size=17><color=#444268>TOTAL NET WORTH</color></size>\n<b>{0:0.00} LMN</b>  <size=17><color=#444268>(Realized {1:+0.00;-0.00;0.00})</color></size>") },
+            { "wallet_holdings_title", ("Kepemilikan Aset Kripto", "Cryptocurrency Holdings") },
+            { "wallet_holding_row", ("<b>{0}</b> ({1})  |  {2:0.##} unit  |  Avg: {3:0.00}  |  Harga: {4:0.00}  |  Nilai: <b>{5:0.00} LMN</b>  |  P/L: <color={6}><b>{7:+0.00;-0.00;0.00}</b></color>", "<b>{0}</b> ({1})  |  {2:0.##} units  |  Avg: {3:0.00}  |  Price: {4:0.00}  |  Value: <b>{5:0.00} LMN</b>  |  P/L: <color={6}><b>{7:+0.00;-0.00;0.00}</b></color>") },
+            { "wallet_history_title", ("Riwayat Transaksi Terbaru", "Recent Transaction History") },
+            { "wallet_history_empty", ("Belum ada riwayat transaksi.", "No transactions recorded yet.") },
+
+            // Crypto Exchange & Market
+            { "exch_title", ("BURSA KRIPTO LOOTOPIA", "LOOTOPIA CRYPTO EXCHANGE") },
+            { "exch_sim_tick", ("Simulasi Tick Pasar", "Simulate Market Tick") },
+            { "exch_header", ("<b>{0} ({1})</b>  •  {2:0.00} LMN (Prev: {3:0.00})  <color={4}>({5:+0.00;-0.00;0.00}%)</color>  •  Tren: <b>{6}</b>  •  Risiko: {7}", "<b>{0} ({1})</b>  •  {2:0.00} LMN (Prev: {3:0.00})  <color={4}>({5:+0.00;-0.00;0.00}%)</color>  •  Trend: <b>{6}</b>  •  Risk: {7}") },
+            { "exch_event_box", ("<b>Berita Pasar:</b> {0}\n<color=#444268>{1}</color>", "<b>Market Event:</b> {0}\n<color=#444268>{1}</color>") },
+            { "exch_holding_bar", ("Saldo: <b>{0:0.00}</b>  |  Milik: <b>{1:0.##} {2}</b> (Avg {3:0.00})  |  Nilai: <b>{4:0.00}</b>  |  P/L: <color={5}><b>{6:+0.00;-0.00;0.00}</b></color>  |  <b>Fee 2%</b> (~{7:0.00}/1 unit)", "Balance: <b>{0:0.00}</b>  |  Owned: <b>{1:0.##} {2}</b> (Avg {3:0.00})  |  Value: <b>{4:0.00}</b>  |  P/L: <color={5}><b>{6:+0.00;-0.00;0.00}</b></color>  |  <b>2% Fee</b> (~{7:0.00}/unit)") },
+            { "exch_tick_cooldown", ("Tick pasar masih cooldown ({0:0.0}d).", "Market tick on cooldown ({0:0.0}s).") },
+            { "trend_up", ("Naik", "Bullish") },
+            { "trend_down", ("Turun", "Bearish") },
+            { "trend_flat", ("Stabil", "Sideways") },
+            { "exch_chart_range", ("Grafik Harga ({0} tick)   |   Min: {1:0.00}   |   Max: {2:0.00}", "Price Chart ({0} ticks)   |   Min: {1:0.00}   |   Max: {2:0.00}") },
+            { "exch_buy_05", ("Beli 0.5", "Buy 0.5") },
+            { "exch_buy_1", ("Beli 1", "Buy 1") },
+            { "exch_buy_5", ("Beli 5", "Buy 5") },
+            { "exch_sell_05", ("Jual 0.5", "Sell 0.5") },
+            { "exch_sell_1", ("Jual 1", "Sell 1") },
+            { "exch_sell_all", ("Jual Semua", "Sell All") },
+            { "risk_low", ("Stabil (Rendah)", "Stable (Low)") },
+            { "risk_med", ("Volatilitas Sedang", "Medium Volatility") },
+            { "risk_high", ("Volatilitas Tinggi", "High Volatility") },
+
+            // Market Events
+            { "ev_init_head", ("Pasar Kripto Lootopia dibuka — Pantau berita sebelum bertransaksi.", "Lootopia Crypto Market is open — Watch the news before trading.") },
+            { "ev_init_note", ("Bandingkan risiko LST (stabil), CRN (sedang), dan AET (tinggi).", "Compare risk across LST (stable), CRN (medium), and AET (high).") },
+            { "ev_0_head", ("Quest Penambangan Selesai — Permintaan Crypton (CRN) meningkat!", "Mining Quest Completed — Crypton (CRN) demand surges!") },
+            { "ev_0_note", ("Permintaan naik mendorong harga naik (Supply & Demand).", "Rising demand pushes market prices upward (Supply & Demand).") },
+            { "ev_1_head", ("Area Baru Ditemukan — Minat Aether Coin (AET) melonjak!", "New Area Discovered — Aether Coin (AET) interest spikes!") },
+            { "ev_1_note", ("Sentimen positif memicu lonjakan kuat pada aset volatilitas tinggi.", "Positive sentiment drives sharp rallies in high-volatility assets.") },
+            { "ev_2_head", ("Koreksi Pasar Aether — Investor mengambil keuntungan!", "Aether Market Correction — Investors take profits!") },
+            { "ev_2_note", ("Aset berisiko tinggi bisa turun tajam setelah kenaikan cepat.", "High-risk assets can pull back sharply after rapid gains.") },
+            { "ev_3_head", ("Gangguan Jaringan The Ledger — Pasar berhati-hati.", "The Ledger Network Disruption — Market turns cautious.") },
+            { "ev_3_note", ("Ketidakpastian membuat aset kripto berfluktuasi turun.", "Uncertainty often triggers downward crypto volatility.") },
+            { "ev_4_head", ("Likuiditas Stabil — Lumen Stable (LST) terjaga di ~10 Lumen.", "Steady Liquidity — Lumen Stable (LST) holds near ~10 Lumen.") },
+            { "ev_4_note", ("Stablecoin dirancang bergerak sempit untuk menjaga stabilitas nilai.", "Stablecoins trade in a narrow band to preserve value.") },
+            { "ev_5_head", ("Event Berakhir — Harga bergerak menuju kondisi normal.", "Event Ended — Prices drift back toward normal levels.") },
+            { "ev_5_note", ("Dampak berita sering bersifat sementara sebelum pasar kembali seimbang.", "News impact is often temporary before markets rebalance.") },
+            { "ev_6_head", ("Boss Dragon Dikalahkan — Pasar bereaksi terhadap ketidakpastian baru!", "Boss Dragon Defeated — Market reacts to new uncertainty!") },
+            { "ev_6_note", ("Peristiwa besar di dunia game memicu fluktuasi tajam (Market Uncertainty).", "Major world events trigger sharp market swings (Market Uncertainty).") },
+            { "ev_damin_head", ("Damin dikalahkan — Minat Aether Coin (AET) meningkat!", "Damin defeated — Aether Coin (AET) interest rises!") },
+            { "ev_hunt_head", ("Perburuan monster aktif — Permintaan Crypton (CRN) menguat!", "Active monster hunt — Crypton (CRN) demand strengthens!") },
+            { "ev_gameplay_note", ("Aktivitas pemain & kondisi kota ikut memengaruhi sentimen pasar.", "Player activity and city events influence market sentiment.") },
+
+            // Education / Tutorial
+            { "edu_title", ("PANDUAN LITERASI KRIPTO", "CRYPTO LITERACY GUIDE") },
+            { "edu_tab", ("Topik {0}", "Topic {0}") },
+            { "edu_t0", ("1. Pendapatan vs Investasi", "1. Income vs Investment") },
+            { "edu_b0", ("Di Lootopia, berburu monster dan menjual material (Slime Gel 10 LMN, Cursed Eye 25 LMN, Rusty Dagger 60 LMN, Dragon Blood 150 LMN) kepada Merchant menghasilkan penghasilan tetap berupa Lumen (LMN).\n\nSebaliknya, membeli cryptocurrency di Exchange adalah aktivitas investasi: nilainya berubah mengikuti kondisi pasar. Membedakan sumber penghasilan aktif dan modal investasi adalah langkah pertama literasi finansial.", "In Lootopia, hunting monsters and selling materials (Slime Gel 10 LMN, Cursed Eye 25 LMN, Rusty Dagger 60 LMN, Dragon Blood 150 LMN) to the Merchant provides steady income in Lumen (LMN).\n\nBy contrast, buying cryptocurrency on the Exchange is an investment: its value fluctuates with market conditions. Separating active income from investment capital is the first step of financial literacy.") },
+            { "edu_t1", ("2. Volatilitas & Profil Risiko", "2. Volatility & Risk Profiles") },
+            { "edu_b1", ("Setiap aset kripto memiliki tingkat volatilitas berbeda:\n• Lumen Stable (LST): Bergerak sempit di sekitar 10 LMN. Risiko rendah, cocok untuk menjaga nilai.\n• Crypton (CRN): Volatilitas menengah (~50 LMN). Dipengaruhi quest & aktivitas wilayah.\n• Aether Coin (AET): Volatilitas tinggi (~120 LMN). Potensi profit besar, namun risiko penurunan juga paling tajam.", "Each cryptocurrency carries a different risk profile:\n• Lumen Stable (LST): Moves narrowly around 10 LMN. Low risk, ideal for preserving value.\n• Crypton (CRN): Medium volatility (~50 LMN). Influenced by quests and city activity.\n• Aether Coin (AET): High volatility (~120 LMN). High profit potential, but steepest downside risk.") },
+            { "edu_t2", ("3. Event-Driven Market", "3. Event-Driven Market") },
+            { "edu_b2", ("Harga kripto di Lootopia dipicu oleh berita dan kejadian dunia (event-driven pricing), seperti selesainya quest penambangan, penemuan area baru, Boss Dragon dikalahkan, atau koreksi pasar.\n\nSelalu baca ticker berita di bagian kanan atas layar sebelum memutuskan membeli, menahan, atau menjual aset.", "Crypto prices in Lootopia respond to world news and events (event-driven pricing), such as completed mining quests, newly discovered areas, Boss Dragon defeats, or market corrections.\n\nAlways check the Market News ticker at the top right before deciding to buy, hold, or sell.") },
+            { "edu_t3", ("4. Manajemen Modal & Target 2.000 LMN", "4. Capital Management & 2,000 LMN Goal") },
+            { "edu_b3", ("Target kemenangan Lootopia adalah mengumpulkan minimal 2.000 Lumen aktual di Dompet Digital!\n• Average Buy Price: Harga rata-rata pembelian aset Anda.\n• Unrealized P/L: Potensi untung/rugi selama aset masih disimpan (belum dihitung ke target kemenangan).\n• Realized P/L: Untung/rugi nyata yang masuk ke saldo Lumen saat aset dijual kembali.", "Your victory goal in Lootopia is to hold at least 2,000 realized Lumen in your Digital Wallet!\n• Average Buy Price: Your average purchase price per unit.\n• Unrealized P/L: Paper profit/loss while holding (not counted toward the victory goal).\n• Realized P/L: Actual profit/loss converted into Lumen when you sell.") },
+
+            // Pause, Victory & Game Over
+            { "pause_title", ("GAME DIJEDA", "GAME PAUSED") },
+            { "gameover_title", ("PERMAINAN BERAKHIR", "GAME OVER") },
+            { "gameover_summary", ("<b>Petualanganmu telah berakhir.</b>\nSeluruh 3 nyawa Julian telah habis sebelum mencapai target {0:N0} Lumen.\n\nTotal Lumen Terkumpul: <b>{1:0.00} LMN</b>\nKurang <b>{2:0.00} LMN</b> untuk mencapai target kemenangan.", "<b>Your adventure has come to an end.</b>\nAll 3 of Julian's lives were lost before reaching the {0:N0} Lumen target.\n\nTotal Lumen Collected: <b>{1:0.00} LMN</b>\nShort by <b>{2:0.00} LMN</b> to reach the victory goal.") },
+            { "btn_retry", ("Coba Lagi", "Retry") },
+            { "victory_title", ("KEMENANGAN!", "VICTORY!") },
+            { "victory_summary", ("<b>Selamat! Kamu menaklukkan dungeon & mencapai target finansial!</b>\nTotal Lumen: <b>{0:0.00} / {1:N0} LMN</b>   •   Dungeon/Boss: <b>{2}/{3}</b>\nMonster Dikalahkan: <b>{4}</b>   •   Combat/Dungeon: <b>{5:0.00} LMN</b> ({6:0}%)\nTrading Realized P/L: <b>{7:+0.00;-0.00;0.00} LMN</b>", "<b>Congratulations! You conquered the dungeons & hit your financial goal!</b>\nTotal Lumen: <b>{0:0.00} / {1:N0} LMN</b>   •   Dungeon/Boss: <b>{2}/{3}</b>\nMonsters Defeated: <b>{4}</b>   •   Combat/Dungeon: <b>{5:0.00} LMN</b> ({6:0}%)\nTrading Realized P/L: <b>{7:+0.00;-0.00;0.00} LMN</b>") },
+            { "victory_need_dungeon", ("Saldo 2.000 LMN tercapai! Selesaikan Dungeon & kalahkan Boss Dragon ({0}/{1}) untuk menang!", "2,000 LMN reached! Clear all Dungeons & defeat Boss Dragon ({0}/{1}) to win!") },
+            { "hud_dungeon_progress", ("Dungeon: D1 {0}  •  D2 {1}  •  Boss {2}  |  {3:0}/{4:0} LMN", "Dungeon: D1 {0}  •  D2 {1}  •  Boss {2}  |  {3:0}/{4:0} LMN") },
+            { "wallet_income_breakdown", ("<b>Sumber Pendapatan:</b>  Combat & Dungeon: <b>{0:0.00} LMN</b> ({1:0}%)   •   Trading P/L: <b>{2:+0.00;-0.00;0.00} LMN</b>   •   Total Fee: <b>{3:0.00} LMN</b>", "<b>Income Sources:</b>  Combat & Dungeon: <b>{0:0.00} LMN</b> ({1:0}%)   •   Trading P/L: <b>{2:+0.00;-0.00;0.00} LMN</b>   •   Total Fees: <b>{3:0.00} LMN</b>") },
+            { "tx_d1_clear_desc", ("Bonus Bersihkan Reruntuhan Kota", "Downtown Ruins Clear Bonus") },
+            { "tx_d2_clear_desc", ("Bonus Bersihkan Lorong Midtown", "Midtown Alley Clear Bonus") },
+            { "tx_boss_clear_desc", ("Bonus Kalahkan Boss Dragon", "Boss Dragon Defeat Bonus") },
+            { "notify_d1_cleared", ("Reruntuhan Kota selesai! Bonus +{0:0} LMN!", "Downtown Ruins cleared! Bonus +{0:0} LMN!") },
+            { "notify_d2_cleared", ("Lorong Midtown selesai! Bonus +{0:0} LMN!", "Midtown Alley cleared! Bonus +{0:0} LMN!") },
+            { "notify_boss_cleared", ("Boss Dragon dikalahkan! Bonus +{0:0} LMN!", "Boss Dragon defeated! Bonus +{0:0} LMN!") },
+            { "tx_bought_crypto_fee", ("Beli {0:0.##} {1} ({2:0.00} LMN + fee {3:0.00}).", "Bought {0:0.##} {1} ({2:0.00} LMN + fee {3:0.00}).") },
+            { "tx_sold_crypto_fee", ("Jual {0:0.##} {1} (+{2:0.00} bersih, fee {3:0.00}, P/L {4:+0.00;-0.00;0.00}).", "Sold {0:0.##} {1} (+{2:0.00} net, fee {3:0.00}, P/L {4:+0.00;-0.00;0.00}).") },
+
+            // Transactions, Notifications & Validation
+            { "tx_init", ("Saldo awal dompet digital", "Initial digital wallet balance") },
+            { "tx_blocked", ("Transaksi tidak dapat dilakukan saat permainan berhenti.", "Transactions are unavailable while the game is not active.") },
+            { "tx_busy", ("Transaksi sedang diproses.", "Transaction is being processed.") },
+            { "tx_invalid_qty", ("Jumlah transaksi tidak valid.", "Invalid transaction quantity.") },
+            { "tx_not_enough_mat", ("Material tidak cukup ({0} tersedia).", "Not enough materials ({0} available).") },
+            { "tx_inv_err", ("Gagal mengurangi inventory.", "Failed to update inventory.") },
+            { "tx_sold_mat", ("Terjual {0}x {1} (+{2:0.##} LMN)", "Sold {0}x {1} (+{2:0.##} LMN)") },
+            { "tx_sold_all_mat", ("Semua material terjual! +{0:0.##} LMN", "All materials sold! +{0:0.##} LMN") },
+            { "tx_insufficient_bal", ("Saldo Lumen tidak cukup! Butuh {0:0.00} LMN.", "Insufficient Lumen balance! Need {0:0.00} LMN.") },
+            { "tx_bought_crypto", ("Berhasil membeli {0:0.##} {1} senilai {2:0.00} LMN.", "Bought {0:0.##} {1} for {2:0.00} LMN.") },
+            { "tx_not_enough_crypto", ("Kepemilikan {0} tidak cukup ({1:0.##} tersedia).", "Not enough {0} holdings ({1:0.##} available).") },
+            { "tx_sold_crypto", ("Berhasil menjual {0:0.##} {1} (+{2:0.00} LMN, P/L {3:+0.00;-0.00;0.00}).", "Sold {0:0.##} {1} (+{2:0.00} LMN, P/L {3:+0.00;-0.00;0.00}).") },
+            { "notify_respawn", ("Julian bangkit kembali! Sisa nyawa: {0}/{1}", "Julian respawned! Remaining lives: {0}/{1}") },
+            { "notify_retry", ("Petualangan baru dimulai! Target: 2.000 Lumen.", "New adventure started! Goal: 2,000 Lumen.") },
+            { "notify_market_prefix", ("[PASAR] {0}", "[MARKET] {0}") },
+
+            // Economy Sinks & Merchant Shop Tabs
+            { "merch_tab_sell", ("Jual Material", "Sell Materials") },
+            { "merch_tab_shop", ("Toko & Upgrade", "Shop & Upgrades") },
+            { "sink_weapon_title", ("Upgrade Senjata — Tier {0}/{1}", "Weapon Upgrade — Tier {0}/{1}") },
+            { "sink_weapon_desc", ("Basic Attack: <b>{0} → {1} DMG</b>   •   Power Strike (3x): <b>{2} → {3} DMG</b>", "Basic Attack: <b>{0} → {1} DMG</b>   •   Power Strike (3x): <b>{2} → {3} DMG</b>") },
+            { "sink_weapon_desc_max", ("Senjata maksimal! Basic: <b>{0} DMG</b>  •  Power Strike: <b>{1} DMG</b>", "Weapon maxed! Basic: <b>{0} DMG</b>  •  Power Strike: <b>{1} DMG</b>") },
+            { "sink_upgrade_btn", ("Upgrade ({0:0} LMN)", "Upgrade ({0:0} LMN)") },
+            { "sink_weapon_max", ("Senjata sudah mencapai tier maksimal!", "Weapon is already at max tier!") },
+            { "sink_weapon_bought", ("Senjata naik ke Tier {0}! Basic {1} DMG • Power Strike {2} DMG.", "Weapon upgraded to Tier {0}! Basic {1} DMG • Power Strike {2} DMG.") },
+            { "sink_potion_title", ("Health Potion ({0}/{1})", "Health Potion ({0}/{1})") },
+            { "sink_potion_desc", ("Pulihkan <b>+{0} HP</b> (maks 7 HP). Tekan <b>[R]</b> saat bertarung.", "Restore <b>+{0} HP</b> (max 7 HP). Press <b>[R]</b> in combat.") },
+            { "sink_potion_buy", ("Beli ({0:0} LMN)", "Buy ({0:0} LMN)") },
+            { "sink_potion_use", ("Pakai [R]", "Use [R]") },
+            { "sink_potion_full", ("Potion penuh ({0}/{0})!", "Potions full ({0}/{0})!") },
+            { "sink_potion_none", ("Tidak ada Health Potion. Beli di Merchant!", "No Health Potions left. Buy at Merchant!") },
+            { "sink_potion_hp_full", ("HP Julian sudah penuh (7/7)!", "Julian's HP is already full (7/7)!") },
+            { "sink_potion_bought", ("Membeli Health Potion ({0}/{1}).", "Bought Health Potion ({0}/{1}).") },
+            { "sink_potion_used", ("Minum Potion +{0} HP ({1}/{2}) • Sisa: {3}", "Used Potion +{0} HP ({1}/{2}) • Left: {3}") },
+            { "sink_seal_title", ("Segel Arena Boss", "Boss Arena Seal") },
+            { "sink_seal_desc_locked", ("Membuka gerbang transisi menuju <b>Boss Dragon</b> setelah D1 & D2 selesai.", "Unlocks transition gate to <b>Boss Dragon</b> once D1 & D2 are cleared.") },
+            { "sink_seal_desc_ready", ("<b>Terbuka!</b> Selesaikan D1 & D2 lalu masuk arena Boss tanpa reload.", "<b>Unlocked!</b> Clear D1 & D2 to enter Boss Arena seamlessly.") },
+            { "sink_seal_buy", ("Buka ({0:0} LMN)", "Unlock ({0:0} LMN)") },
+            { "sink_seal_owned", ("Segel Arena Boss sudah terbuka!", "Boss Arena Seal is already unlocked!") },
+            { "sink_seal_bought", ("Segel Arena Boss dibeli! Selesaikan D1 & D2 untuk masuk.", "Boss Arena Seal unlocked! Clear D1 & D2 to enter.") },
+            { "sink_seal_ready_now", ("Segel terbuka! Klik 'Masuk Boss Arena' untuk mulai!", "Seal unlocked! Click 'Enter Boss Arena' to begin!") },
+            { "sink_enter_boss", ("Masuk Boss Arena", "Enter Boss Arena") },
+            { "hud_potion_chip", ("[R] Potion: {0}/{1}  |  Tier {2}", "[R] Potion: {0}/{1}  |  Tier {2}") },
+
+            // Boss Phase Transition & Intro
+            { "notify_boss_seal_needed", ("D1 & D2 selesai! Beli Segel Arena Boss ({0:0} LMN) di Merchant → Toko & Upgrade.", "D1 & D2 cleared! Buy Boss Arena Seal ({0:0} LMN) in Merchant → Shop & Upgrades.") },
+            { "boss_tr_already", ("Boss Phase sudah aktif!", "Boss Phase is already active!") },
+            { "boss_tr_defeated", ("Boss Dragon sudah dikalahkan!", "Boss Dragon is already defeated!") },
+            { "boss_tr_need_dungeons", ("Selesaikan Dungeon 1 & 2 terlebih dahulu ({0}/{1}).", "Clear Dungeon 1 & 2 first ({0}/{1}).") },
+            { "boss_tr_starting", ("Memasuki Arena Boss...", "Entering Boss Arena...") },
+            { "boss_intro_title", ("BOSS PHASE — DRAGON", "BOSS PHASE — DRAGON") },
+            { "boss_intro_sub", ("Penjaga Gerbang Timur Bangkit! Bersiaplah, Julian!", "Guardian of the East Gate Awakens! Prepare yourself, Julian!") },
+            { "boss_fight_start", ("Pertarungan Boss dimulai! Gunakan Dash [Shift] & Power Strike [Q]!", "Boss fight started! Use Dash [Shift] & Power Strike [Q]!") },
+            { "wallet_income_breakdown_v2", ("<b>Ekonomi:</b>  Combat: <b>{0:0.00} LMN</b> ({1:0}%)  •  Trading P/L: <b>{2:+0.00;-0.00;0.00}</b>  •  Fee: <b>{3:0.00}</b>  •  Belanja: <b>{4:0.00}</b>", "<b>Economy:</b>  Combat: <b>{0:0.00} LMN</b> ({1:0}%)  •  Trading P/L: <b>{2:+0.00;-0.00;0.00}</b>  •  Fees: <b>{3:0.00}</b>  •  Spent: <b>{4:0.00}</b>") }
+        };
+    }
+}
