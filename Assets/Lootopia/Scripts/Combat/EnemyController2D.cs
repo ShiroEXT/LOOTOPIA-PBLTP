@@ -1,0 +1,915 @@
+using System.Collections;
+using TMPro;
+using UnityEngine;
+
+namespace Lootopia
+{
+    [RequireComponent(typeof(SpriteRenderer), typeof(Rigidbody2D), typeof(BoxCollider2D))]
+    public class EnemyController2D : MonoBehaviour
+    {
+        public enum BossAttackType
+        {
+            None = 0,
+            FlameAoE = 1,
+            HeavySlam = 2
+        }
+
+        [Header("Enemy Profile")]
+        [SerializeField] private EnemyType enemyType = EnemyType.Slime;
+        [SerializeField] private int maxHp = 40;
+        [SerializeField] private int contactDamage = 10;
+        [SerializeField] private float moveSpeed = 2.2f;
+        [SerializeField] private float patrolRange = 4f;
+        [SerializeField] private float detectRange = 6f;
+        [SerializeField] private bool isFlying = false;
+        [SerializeField] private float respawnDelay = 25f;
+        [SerializeField] private int maxRespawns = -1; // -1 = use LootopiaRules cap
+
+        [Header("Boss Attack Tuning")]
+        [SerializeField] private float bossMinAttackCooldown = 1.5f;
+        [SerializeField] private float bossMaxAttackCooldown = 2.0f;
+        [SerializeField] private float bossFlameRange = 6.2f;
+        [SerializeField] private float bossSlamRange = 7.6f;
+
+        [Header("Drops & Art")]
+        [SerializeField] private ItemId dropItem = ItemId.SlimeGel;
+        [SerializeField] private int dropQuantity = 1;
+        [SerializeField] private Sprite[] animFrames;
+        [SerializeField] private Sprite dropSprite;
+
+        public EnemyType Type => enemyType;
+        public bool IsBoss => enemyType == EnemyType.Dragon;
+        public int ConfiguredContactDamage => contactDamage;
+        public int BaseAttackDamage => IsBoss ? LootopiaRules.BossBaseDamage : LootopiaRules.DamagePerEnemyHit;
+        public int EffectiveAttackDamage => IsBoss ? BaseAttackDamage * LootopiaRules.BossDamageMultiplier : BaseAttackDamage;
+        public int MaxHp => maxHp;
+        public int CurrentHp { get; private set; }
+        public bool IsDead { get; private set; }
+        public bool IsTelegraphing { get; private set; }
+        public bool IsDormant => isDormant;
+        public bool IsIntroPlaying => isIntroPlaying;
+        public int RespawnsUsed => respawnsUsed;
+        public int EffectiveMaxRespawns => IsBoss ? LootopiaRules.MaxBossRespawns : (maxRespawns >= 0 ? maxRespawns : LootopiaRules.MaxRegularEnemyRespawns);
+        public bool HasReachedRespawnCap => respawnsUsed >= EffectiveMaxRespawns;
+        public bool BossHealthBarVisible { get; private set; } = true;
+        public BossAttackType LastBossAttack { get; private set; } = BossAttackType.None;
+        public int FlameAoECount { get; private set; }
+        public int HeavySlamCount { get; private set; }
+        public float MinBossCooldown => bossMinAttackCooldown;
+        public float MaxBossCooldown => bossMaxAttackCooldown;
+        public float HomeX => homePosition.x;
+        public ItemId DropItem => dropItem;
+
+        private Rigidbody2D rb;
+        private SpriteRenderer sr;
+        private Collider2D enemyCol;
+        private Transform playerTransform;
+        private Vector3 homePosition;
+        private int patrolDir = 1;
+        private float animTimer;
+        private float hopTimer;
+        private float knockbackTimer;
+        private Transform hpBarRoot;
+        private Transform hpBarFill;
+        private TextMeshPro bossHpLabel;
+        private float hpBarFillWidth = 1.0f;
+        private bool hasDropped;
+        private int respawnsUsed;
+        private bool isDormant;
+        private bool isIntroPlaying;
+        private Vector3 initialScale;
+        private float specialAttackTimer = 2.8f;
+        private int sameBossAttackStreak;
+        private bool isSpecialActionRunning;
+        private Coroutine specialActionRoutine;
+        private GameObject bossTelegraphZone;
+        private SpriteRenderer bossTelegraphSr;
+        private static Sprite s_cachedSolidSprite;
+
+        private void Awake()
+        {
+            rb = GetComponent<Rigidbody2D>();
+            sr = GetComponent<SpriteRenderer>();
+            enemyCol = GetComponent<Collider2D>();
+            homePosition = transform.position;
+            initialScale = transform.localScale;
+            dropItem = LootopiaCatalog.GetDropForEnemy(enemyType);
+            CurrentHp = Mathf.Clamp(maxHp, 1, maxHp);
+
+            rb.freezeRotation = true;
+            rb.gravityScale = isFlying ? 0f : 2.5f;
+            if (IsBoss)
+            {
+                BuildBossTelegraphVisual();
+                // Restore previous working behavior: Boss is active & can detect/chase/attack by default.
+                // It is only put dormant temporarily during an active Boss Phase transition fade/intro.
+                isDormant = GameStateManager.Instance != null && GameStateManager.Instance.IsTransitioningToBoss;
+                isIntroPlaying = false;
+                BossHealthBarVisible = !isDormant;
+                specialAttackTimer = 0.9f;
+            }
+            BuildHealthBar();
+            UpdateHealthBar();
+        }
+
+        private void OnEnable()
+        {
+            LootopiaLocalization.OnLanguageChanged += HandleLanguageChanged;
+        }
+
+        private void OnDisable()
+        {
+            LootopiaLocalization.OnLanguageChanged -= HandleLanguageChanged;
+            isSpecialActionRunning = false;
+            IsTelegraphing = false;
+            isIntroPlaying = false;
+            specialActionRoutine = null;
+            if (initialScale != Vector3.zero) transform.localScale = initialScale;
+            if (sr != null && !IsDead) sr.color = Color.white;
+            HideBossTelegraph();
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            UpdateHealthBar();
+        }
+
+        private void Update()
+        {
+            if (IsDead) return;
+
+            if (animFrames != null && animFrames.Length > 0 && sr != null)
+            {
+                animTimer += Time.deltaTime;
+                int idx = Mathf.FloorToInt(animTimer * 4f) % animFrames.Length;
+                if (animFrames[idx] != null) sr.sprite = animFrames[idx];
+            }
+
+            if (playerTransform == null)
+            {
+                var p = FindFirstObjectByType<PlayerController2D>();
+                if (p != null) playerTransform = p.transform;
+            }
+        }
+
+        private void FixedUpdate()
+        {
+            if (IsDead) return;
+
+            if (isDormant || isIntroPlaying || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+            {
+                rb.linearVelocity = isFlying ? Vector2.zero : new Vector2(0f, rb.linearVelocity.y);
+                return;
+            }
+
+            if (playerTransform == null)
+            {
+                var p = FindFirstObjectByType<PlayerController2D>();
+                if (p != null) playerTransform = p.transform;
+            }
+
+            if (knockbackTimer > 0f)
+            {
+                knockbackTimer = Mathf.Max(0f, knockbackTimer - Time.fixedDeltaTime);
+                return;
+            }
+
+            if (isSpecialActionRunning)
+            {
+                rb.linearVelocity = isFlying ? Vector2.zero : new Vector2(0f, rb.linearVelocity.y);
+                return;
+            }
+
+            bool chasing = false;
+            float dirX = patrolDir;
+
+            if (playerTransform != null && enemyType != EnemyType.Slime)
+            {
+                float dist = Vector2.Distance(transform.position, playerTransform.position);
+                if (dist <= detectRange)
+                {
+                    chasing = true;
+                    dirX = playerTransform.position.x >= transform.position.x ? 1f : -1f;
+
+                    // Faster, varied telegraphed attacks for Boss Dragon + existing attacks for Damin & Goblin
+                    specialAttackTimer -= Time.fixedDeltaTime;
+                    if (specialAttackTimer <= 0f)
+                    {
+                        if (IsBoss && dist <= Mathf.Max(bossFlameRange, bossSlamRange))
+                        {
+                            BossAttackType chosen = ChooseBossAttack(dist);
+                            specialAttackTimer = Random.Range(bossMinAttackCooldown, bossMaxAttackCooldown);
+                            if (chosen == BossAttackType.HeavySlam)
+                            {
+                                StartSpecialRoutine(BossHeavySlamRoutine(dirX));
+                            }
+                            else
+                            {
+                                StartSpecialRoutine(BossFlameAoERoutine(dirX));
+                            }
+                            return;
+                        }
+                        else if (enemyType == EnemyType.Goblin && dist <= 3.1f)
+                        {
+                            specialAttackTimer = 3.2f;
+                            StartSpecialRoutine(EnemyLungeTelegraphRoutine(dirX, 0.32f, 8.2f, new Color(1f, 0.50f, 0.50f, 1f)));
+                            return;
+                        }
+                        else if (enemyType == EnemyType.Damin && dist <= 4.6f)
+                        {
+                            specialAttackTimer = 3.5f;
+                            StartSpecialRoutine(EnemyLungeTelegraphRoutine(dirX, 0.35f, 7.6f, new Color(0.84f, 0.45f, 1f, 1f)));
+                            return;
+                        }
+                    }
+                }
+            }
+
+            if (!chasing)
+            {
+                if (transform.position.x > homePosition.x + patrolRange) patrolDir = -1;
+                else if (transform.position.x < homePosition.x - patrolRange) patrolDir = 1;
+                dirX = patrolDir;
+            }
+
+            if (isFlying)
+            {
+                // Hover low right along the road combat plane so Julian can always fight it horizontally
+                float baseHoverY = homePosition.y;
+                float targetY = baseHoverY + Mathf.Sin(Time.time * 2.4f) * 0.16f;
+                float vy = Mathf.Clamp((targetY - transform.position.y) * 3.0f, -moveSpeed, moveSpeed);
+                rb.linearVelocity = new Vector2(dirX * moveSpeed, vy);
+            }
+            else
+            {
+                float vy = rb.linearVelocity.y;
+                if (enemyType == EnemyType.Slime)
+                {
+                    hopTimer += Time.fixedDeltaTime;
+                    if (hopTimer >= 2.2f && Mathf.Abs(vy) < 0.05f)
+                    {
+                        hopTimer = 0f;
+                        vy = 3.8f;
+                    }
+                }
+                rb.linearVelocity = new Vector2(dirX * moveSpeed, vy);
+            }
+
+            if (sr != null)
+            {
+                sr.flipX = dirX < 0f;
+            }
+        }
+
+        private void OnCollisionStay2D(Collision2D collision)
+        {
+            TryDamagePlayer(collision.collider);
+        }
+
+        private void OnTriggerStay2D(Collider2D other)
+        {
+            TryDamagePlayer(other);
+        }
+
+        private void TryDamagePlayer(Collider2D col)
+        {
+            if (IsDead || isDormant || isIntroPlaying || col == null) return;
+            if (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked) return;
+
+            var ph = col.GetComponent<PlayerHealth>();
+            if (ph == null) return;
+
+            float pushDir = col.transform.position.x >= transform.position.x ? 1f : -1f;
+            ph.TakeDamage(EffectiveAttackDamage, new Vector2(pushDir * 6.5f, 5.5f), IsBoss);
+        }
+
+        public void TakeDamage(int amount, Vector2 knockback)
+        {
+            if (IsDead || isDormant || isIntroPlaying || amount <= 0) return;
+            if (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked) return;
+
+            CurrentHp = Mathf.Clamp(CurrentHp - amount, 0, maxHp);
+            knockbackTimer = 0.22f;
+            rb.linearVelocity = knockback;
+
+            UpdateHealthBar();
+            GameStateManager.Instance?.Sfx?.Play(SfxType.EnemyHit);
+            VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.5f, new Color(1f, 0.95f, 0.6f, 1f), 7, 4f);
+            StartCoroutine(HitFlash());
+
+            if (CurrentHp <= 0)
+            {
+                Die();
+            }
+        }
+
+        private void Die()
+        {
+            if (IsDead) return;
+            IsDead = true;
+
+            // Enforce authoritative drop table & strictly prevent duplicate drops
+            dropItem = LootopiaCatalog.GetDropForEnemy(enemyType);
+            HideBossTelegraph();
+            isSpecialActionRunning = false;
+            IsTelegraphing = false;
+            if (specialActionRoutine != null)
+            {
+                StopCoroutine(specialActionRoutine);
+                specialActionRoutine = null;
+            }
+
+            GameStateManager.Instance?.Sfx?.Play(SfxType.EnemyDeath);
+            GameStateManager.Instance?.OnMonsterDefeated(enemyType, homePosition.x);
+
+            var itemInfo = LootopiaCatalog.GetItem(dropItem);
+            VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.5f, itemInfo.Tint, 14, 5f);
+
+            if (!hasDropped)
+            {
+                hasDropped = true;
+                SpawnDrop();
+            }
+
+            if (enemyCol != null) enemyCol.enabled = false;
+            if (hpBarRoot != null) hpBarRoot.gameObject.SetActive(false);
+            rb.linearVelocity = Vector2.zero;
+            rb.simulated = false;
+
+            StartCoroutine(DeathAndRespawnRoutine());
+        }
+
+        private IEnumerator DeathAndRespawnRoutine()
+        {
+            // Short death animation (squash + crimson fade out)
+            if (sr != null)
+            {
+                float elapsed = 0f;
+                const float deathDuration = 0.28f;
+                while (elapsed < deathDuration)
+                {
+                    elapsed += Time.deltaTime;
+                    float t = Mathf.Clamp01(elapsed / deathDuration);
+                    sr.color = new Color(1f, 0.45f * (1f - t), 0.45f * (1f - t), 1f - t);
+                    transform.localScale = new Vector3(
+                        initialScale.x * (1f + 0.2f * t),
+                        initialScale.y * Mathf.Max(0.15f, 1f - 0.7f * t),
+                        initialScale.z);
+                    yield return null;
+                }
+                sr.enabled = false;
+                transform.localScale = initialScale;
+            }
+
+            // Anti-exploit farming caps: Boss Dragons NEVER respawn per run; regular monsters respawn up to EffectiveMaxRespawns times
+            if (!IsBoss && respawnDelay > 0f && respawnsUsed < EffectiveMaxRespawns)
+            {
+                yield return new WaitForSeconds(respawnDelay);
+                respawnsUsed++;
+                RestoreAliveAtHome();
+            }
+        }
+
+        public void SetBossDormant(bool dormant)
+        {
+            if (!IsBoss) return;
+            isDormant = dormant;
+            if (dormant)
+            {
+                HideBossTelegraph();
+                isSpecialActionRunning = false;
+                IsTelegraphing = false;
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                if (sr != null) sr.flipX = true; // face Julian entering from the left
+                BossHealthBarVisible = false;
+            }
+            else
+            {
+                isIntroPlaying = false;
+                isSpecialActionRunning = false;
+                IsTelegraphing = false;
+                BossHealthBarVisible = true;
+                specialAttackTimer = 0.85f;
+                if (playerTransform == null)
+                {
+                    var p = FindFirstObjectByType<PlayerController2D>();
+                    if (p != null) playerTransform = p.transform;
+                }
+            }
+            UpdateHealthBar();
+        }
+
+        public IEnumerator PlayBossIntroPose(float duration)
+        {
+            if (!IsBoss || IsDead) yield break;
+            isIntroPlaying = true;
+            isDormant = true;
+            BossHealthBarVisible = false;
+            UpdateHealthBar();
+
+            if (sr != null) sr.flipX = true;
+            Vector3 baseScale = initialScale == Vector3.zero ? Vector3.one : initialScale;
+            float elapsed = 0f;
+            float d = Mathf.Max(0.25f, duration);
+            VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.9f, new Color(1f, 0.45f, 0.22f, 1f), 20, 6.2f);
+            FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.35f);
+
+            while (elapsed < d && !IsDead)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / d);
+                float pulse = 1f + Mathf.Sin(t * Mathf.PI * 3f) * 0.14f * (1f - t * 0.5f);
+                transform.localScale = new Vector3(baseScale.x * pulse, baseScale.y * pulse, baseScale.z);
+                if (sr != null)
+                {
+                    sr.color = Color.Lerp(Color.white, new Color(1f, 0.62f, 0.36f, 1f), Mathf.Abs(Mathf.Sin(t * Mathf.PI * 4f)) * 0.7f);
+                }
+                yield return null;
+            }
+
+            if (!IsDead)
+            {
+                transform.localScale = baseScale;
+                if (sr != null) sr.color = Color.white;
+            }
+            isIntroPlaying = false;
+        }
+
+        public void ResetToInitialState()
+        {
+            StopAllCoroutines();
+            HideBossTelegraph();
+            isSpecialActionRunning = false;
+            IsTelegraphing = false;
+            isIntroPlaying = false;
+            respawnsUsed = 0;
+            specialActionRoutine = null;
+            specialAttackTimer = IsBoss ? 0.9f : 2.8f;
+            LastBossAttack = BossAttackType.None;
+            sameBossAttackStreak = 0;
+            FlameAoECount = 0;
+            HeavySlamCount = 0;
+            if (IsBoss)
+            {
+                // Keep Boss active & health bar visible after reset (matches pre-update behavior)
+                isDormant = false;
+                BossHealthBarVisible = true;
+            }
+            RestoreAliveAtHome();
+        }
+
+        private void RestoreAliveAtHome()
+        {
+            transform.position = homePosition;
+            transform.localScale = initialScale == Vector3.zero ? Vector3.one : initialScale;
+            CurrentHp = maxHp;
+            IsDead = false;
+            hasDropped = false;
+            knockbackTimer = 0f;
+            patrolDir = 1;
+            if (rb != null)
+            {
+                rb.simulated = true;
+                rb.linearVelocity = Vector2.zero;
+                rb.position = homePosition;
+            }
+            if (sr != null)
+            {
+                sr.enabled = true;
+                sr.color = Color.white;
+            }
+            if (enemyCol != null) enemyCol.enabled = true;
+            UpdateHealthBar();
+        }
+
+        private void SpawnDrop()
+        {
+            ItemId drop = LootopiaCatalog.GetDropForEnemy(enemyType);
+            var go = new GameObject($"Loot_{drop}");
+            go.transform.position = transform.position + new Vector3(0f, 0.55f, 0f);
+            go.AddComponent<SpriteRenderer>();
+            var pickup = go.AddComponent<LootPickup>();
+            pickup.Initialize(drop, dropQuantity, dropSprite, new Vector2(Random.Range(-1.2f, 1.2f), 4.2f));
+        }
+
+        private IEnumerator HitFlash()
+        {
+            if (sr == null) yield break;
+            sr.color = new Color(1f, 0.45f, 0.45f, 1f);
+            yield return new WaitForSeconds(0.12f);
+            if (!IsDead && sr != null) sr.color = Color.white;
+        }
+
+        private void BuildHealthBar()
+        {
+            var root = new GameObject("HpBar");
+            root.transform.SetParent(transform, false);
+            root.transform.localPosition = new Vector3(0f, IsBoss ? 1.65f : (isFlying ? 1.35f : 1.25f), 0f);
+            hpBarRoot = root.transform;
+
+            float bgWidth = IsBoss ? 1.85f : 1.1f;
+            float bgHeight = IsBoss ? 0.18f : 0.14f;
+            hpBarFillWidth = IsBoss ? 1.75f : 1.0f;
+            float fillHeight = IsBoss ? 0.12f : 0.09f;
+
+            var bg = new GameObject("Bg");
+            bg.transform.SetParent(root.transform, false);
+            var bgSr = bg.AddComponent<SpriteRenderer>();
+            bgSr.sprite = CreateSolidSprite();
+            bgSr.color = new Color(0.1f, 0.08f, 0.16f, 0.90f);
+            bgSr.sortingLayerName = "Characters";
+            bgSr.sortingOrder = 20;
+            bg.transform.localScale = new Vector3(bgWidth, bgHeight, 1f);
+
+            var fill = new GameObject("Fill");
+            fill.transform.SetParent(root.transform, false);
+            var fillSr = fill.AddComponent<SpriteRenderer>();
+            fillSr.sprite = bgSr.sprite;
+            fillSr.color = IsBoss ? new Color(0.95f, 0.24f, 0.36f, 1f) : new Color(0.95f, 0.28f, 0.42f, 1f);
+            fillSr.sortingLayerName = "Characters";
+            fillSr.sortingOrder = 21;
+            fill.transform.localScale = new Vector3(hpBarFillWidth, fillHeight, 1f);
+            hpBarFill = fill.transform;
+
+            if (IsBoss)
+            {
+                var labelGo = new GameObject("BossHpLabel");
+                labelGo.transform.SetParent(root.transform, false);
+                labelGo.transform.localPosition = new Vector3(0f, 0.28f, 0f);
+                bossHpLabel = labelGo.AddComponent<TextMeshPro>();
+                bossHpLabel.alignment = TextAlignmentOptions.Center;
+                bossHpLabel.color = new Color(1f, 0.96f, 0.84f, 1f);
+                LootopiaTypography.ApplyStyle(bossHpLabel, LootopiaTextStyle.WorldPrompt, 2.7f);
+                bossHpLabel.rectTransform.sizeDelta = new Vector2(4.2f, 0.6f);
+                var mr = labelGo.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    mr.sortingLayerName = "Characters";
+                    mr.sortingOrder = 22;
+                }
+            }
+
+            hpBarRoot.gameObject.SetActive(IsBoss && BossHealthBarVisible);
+        }
+
+        private void UpdateHealthBar()
+        {
+            if (hpBarRoot == null || hpBarFill == null) return;
+            bool show = !IsDead && ((IsBoss && BossHealthBarVisible) || (!IsBoss && CurrentHp < maxHp));
+            hpBarRoot.gameObject.SetActive(show);
+            if (show)
+            {
+                float ratio = Mathf.Clamp01(CurrentHp / (float)Mathf.Max(1, maxHp));
+                float fillHeight = IsBoss ? 0.12f : 0.09f;
+                hpBarFill.localScale = new Vector3(hpBarFillWidth * ratio, fillHeight, 1f);
+                hpBarFill.localPosition = new Vector3(-(1f - ratio) * (hpBarFillWidth * 0.5f), 0f, 0f);
+
+                if (bossHpLabel != null)
+                {
+                    int pct = Mathf.RoundToInt(ratio * 100f);
+                    bossHpLabel.text = LootopiaLocalization.Format("boss_hp_label", LootopiaCatalog.GetEnemyDisplayName(enemyType), CurrentHp, maxHp, pct);
+                }
+            }
+        }
+
+        private void StartSpecialRoutine(IEnumerator routine)
+        {
+            if (specialActionRoutine != null) StopCoroutine(specialActionRoutine);
+            specialActionRoutine = StartCoroutine(routine);
+        }
+
+        private IEnumerator EnemyLungeTelegraphRoutine(float dirX, float telegraphDuration, float lungeSpeed, Color tint)
+        {
+            isSpecialActionRunning = true;
+            IsTelegraphing = true;
+            if (sr != null)
+            {
+                sr.flipX = dirX < 0f;
+                sr.color = tint;
+            }
+
+            float t = 0f;
+            while (t < telegraphDuration)
+            {
+                if (IsDead || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+                {
+                    if (sr != null && !IsDead) sr.color = Color.white;
+                    isSpecialActionRunning = false;
+                    IsTelegraphing = false;
+                    specialActionRoutine = null;
+                    yield break;
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+
+            IsTelegraphing = false;
+            if (sr != null && !IsDead) sr.color = Color.white;
+            if (rb != null && !IsDead)
+            {
+                rb.linearVelocity = new Vector2(dirX * lungeSpeed, isFlying ? 0f : 2.2f);
+            }
+
+            yield return new WaitForSeconds(0.28f);
+            isSpecialActionRunning = false;
+            specialActionRoutine = null;
+        }
+
+        private BossAttackType ChooseBossAttack(float dist)
+        {
+            BossAttackType next;
+            if (dist > bossFlameRange)
+            {
+                // Mid-range: reach Julian with wider Heavy Slam shockwave
+                next = BossAttackType.HeavySlam;
+            }
+            else if (sameBossAttackStreak >= 2)
+            {
+                // Strictly prevent monotonous 3x repeats of the same attack
+                next = LastBossAttack == BossAttackType.FlameAoE ? BossAttackType.HeavySlam : BossAttackType.FlameAoE;
+            }
+            else if (dist <= 4.2f)
+            {
+                // Close range: favor Flame AoE, frequently mixing in Heavy Slam
+                next = LastBossAttack == BossAttackType.FlameAoE && Random.value < 0.65f
+                    ? BossAttackType.HeavySlam
+                    : BossAttackType.FlameAoE;
+            }
+            else
+            {
+                // Mid-close range: favor Heavy Slam, alternating with Flame AoE
+                next = LastBossAttack == BossAttackType.HeavySlam && Random.value < 0.65f
+                    ? BossAttackType.FlameAoE
+                    : BossAttackType.HeavySlam;
+            }
+
+            if (next == LastBossAttack) sameBossAttackStreak++;
+            else sameBossAttackStreak = 1;
+            LastBossAttack = next;
+            return next;
+        }
+
+        private IEnumerator BossFlameAoERoutine(float dirX)
+        {
+            isSpecialActionRunning = true;
+            IsTelegraphing = true;
+            FlameAoECount++;
+            if (sr != null) sr.flipX = dirX < 0f;
+
+            // 1. Preparation / telegraph (0.48s): readable crimson-gold ground warning ahead of Boss
+            const float aoeWidth = 4.4f;
+            float aoeCenterOffsetX = dirX * (aoeWidth * 0.5f + 0.55f);
+            if (bossTelegraphZone != null && bossTelegraphSr != null)
+            {
+                bossTelegraphZone.SetActive(true);
+                bossTelegraphZone.transform.localPosition = new Vector3(aoeCenterOffsetX, 0.25f, 0f);
+                bossTelegraphZone.transform.localScale = new Vector3(aoeWidth, 0.36f, 1f);
+            }
+
+            Vector3 baseScale = initialScale == Vector3.zero ? Vector3.one : initialScale;
+            float elapsed = 0f;
+            const float telegraphTime = 0.48f;
+            while (elapsed < telegraphTime)
+            {
+                if (IsDead || isDormant || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+                {
+                    AbortBossAttack(baseScale);
+                    yield break;
+                }
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / telegraphTime);
+                float pulse = 0.48f + Mathf.Abs(Mathf.Sin(elapsed * 18f)) * 0.48f;
+                if (bossTelegraphSr != null) bossTelegraphSr.color = new Color(1f, 0.36f, 0.24f, pulse);
+                if (sr != null) sr.color = Color.Lerp(Color.white, new Color(1f, 0.72f, 0.38f, 1f), pulse);
+                // Slight forward inhale/lean during windup
+                transform.localScale = new Vector3(baseScale.x * (1f + 0.08f * t), baseScale.y * (1f - 0.05f * t), baseScale.z);
+                yield return null;
+            }
+
+            HideBossTelegraph();
+            IsTelegraphing = false;
+            if (sr != null && !IsDead) sr.color = Color.white;
+            transform.localScale = new Vector3(baseScale.x * 1.14f, baseScale.y * 0.90f, baseScale.z);
+
+            // 2. Active attack burst (single hit per activation) + shake
+            Vector3 burstWorld = transform.position + new Vector3(aoeCenterOffsetX, 0.65f, 0f);
+            VfxFactory.SpawnBurst(burstWorld, new Color(1f, 0.44f, 0.20f, 1f), 22, 6.4f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.80f);
+            FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.16f);
+
+            if (!IsDead && !isDormant && (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked))
+            {
+                var ph = FindFirstObjectByType<PlayerHealth>();
+                if (ph != null && !ph.IsDead)
+                {
+                    float dx = Mathf.Abs(ph.transform.position.x - burstWorld.x);
+                    float dy = Mathf.Abs(ph.transform.position.y - transform.position.y);
+                    if (dx <= aoeWidth * 0.52f && dy <= 2.1f)
+                    {
+                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(dirX * 8.0f, 5.2f), true);
+                    }
+                }
+            }
+
+            // 3. Natural recovery (0.50s)
+            float rec = 0f;
+            const float recoveryTime = 0.50f;
+            while (rec < recoveryTime && !IsDead)
+            {
+                rec += Time.deltaTime;
+                float rt = Mathf.Clamp01(rec / recoveryTime);
+                transform.localScale = Vector3.Lerp(new Vector3(baseScale.x * 1.14f, baseScale.y * 0.90f, baseScale.z), baseScale, rt);
+                yield return null;
+            }
+            if (!IsDead) transform.localScale = baseScale;
+            isSpecialActionRunning = false;
+            specialActionRoutine = null;
+        }
+
+        private IEnumerator BossHeavySlamRoutine(float dirX)
+        {
+            isSpecialActionRunning = true;
+            IsTelegraphing = true;
+            HeavySlamCount++;
+            if (sr != null) sr.flipX = dirX < 0f;
+
+            // 1. Preparation / telegraph (0.60s): Boss rises up while showing wide centered ground impact zone
+            const float slamWidth = 6.8f;
+            if (bossTelegraphZone != null && bossTelegraphSr != null)
+            {
+                bossTelegraphZone.SetActive(true);
+                bossTelegraphZone.transform.localPosition = new Vector3(0f, 0.18f, 0f);
+                bossTelegraphZone.transform.localScale = new Vector3(slamWidth, 0.42f, 1f);
+            }
+
+            Vector3 baseScale = initialScale == Vector3.zero ? Vector3.one : initialScale;
+            float elapsed = 0f;
+            const float windupTime = 0.60f;
+            bool leaped = false;
+            while (elapsed < windupTime)
+            {
+                if (IsDead || isDormant || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+                {
+                    AbortBossAttack(baseScale);
+                    yield break;
+                }
+                if (!leaped && rb != null)
+                {
+                    leaped = true;
+                    // Short dramatic leap upward + slight drift toward Julian
+                    rb.linearVelocity = new Vector2(dirX * 1.8f, 5.8f);
+                }
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / windupTime);
+                float pulse = 0.45f + Mathf.Abs(Mathf.Sin(elapsed * 20f)) * 0.50f;
+                if (bossTelegraphSr != null) bossTelegraphSr.color = new Color(0.98f, 0.28f, 0.54f, pulse);
+                if (sr != null) sr.color = Color.Lerp(Color.white, new Color(1f, 0.45f, 0.65f, 1f), pulse);
+                transform.localScale = new Vector3(baseScale.x * (1f - 0.12f * t), baseScale.y * (1f + 0.20f * t), baseScale.z);
+                yield return null;
+            }
+
+            // 2. Slam impact drop (0.12s rapid descent)
+            if (rb != null && !IsDead) rb.linearVelocity = new Vector2(0f, -15.5f);
+            float slamWait = 0f;
+            while (slamWait < 0.12f)
+            {
+                if (IsDead || isDormant || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+                {
+                    AbortBossAttack(baseScale);
+                    yield break;
+                }
+                slamWait += Time.deltaTime;
+                yield return null;
+            }
+
+            HideBossTelegraph();
+            IsTelegraphing = false;
+            if (sr != null && !IsDead) sr.color = Color.white;
+            if (rb != null && !IsDead) rb.linearVelocity = Vector2.zero;
+
+            // Impact squash pose + ground shockwave visual + dust burst + heavier shake
+            Vector3 squashScale = new Vector3(baseScale.x * 1.30f, baseScale.y * 0.72f, baseScale.z);
+            transform.localScale = squashScale;
+            Vector3 impactWorld = new Vector3(transform.position.x, homePosition.y + 0.22f, 0f);
+            SpawnSlamShockwave(impactWorld, slamWidth);
+            VfxFactory.SpawnBurst(impactWorld, new Color(1f, 0.58f, 0.30f, 1f), 26, 7.2f);
+            VfxFactory.SpawnBurst(impactWorld, new Color(0.86f, 0.78f, 0.70f, 1f), 14, 4.8f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.95f);
+            FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.22f, 0.24f);
+
+            // Active hitbox on impact frame ONLY (single hit per activation, strictly 3x Boss damage)
+            if (!IsDead && !isDormant && (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked))
+            {
+                var ph = FindFirstObjectByType<PlayerHealth>();
+                if (ph != null && !ph.IsDead)
+                {
+                    float dx = ph.transform.position.x - impactWorld.x;
+                    float dy = Mathf.Abs(ph.transform.position.y - transform.position.y);
+                    if (Mathf.Abs(dx) <= slamWidth * 0.52f && dy <= 2.2f)
+                    {
+                        float pushDir = dx >= 0f ? 1f : -1f;
+                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(pushDir * 9.5f, 6.2f), true);
+                    }
+                }
+            }
+
+            // 3. Recovery (0.65s): smoothly recover from squash to idle pose
+            float rec = 0f;
+            const float recoveryTime = 0.65f;
+            while (rec < recoveryTime && !IsDead)
+            {
+                rec += Time.deltaTime;
+                float rt = Mathf.Clamp01(rec / recoveryTime);
+                transform.localScale = Vector3.Lerp(squashScale, baseScale, rt);
+                yield return null;
+            }
+            if (!IsDead) transform.localScale = baseScale;
+            isSpecialActionRunning = false;
+            specialActionRoutine = null;
+        }
+
+        private void AbortBossAttack(Vector3 baseScale)
+        {
+            HideBossTelegraph();
+            if (sr != null && !IsDead) sr.color = Color.white;
+            if (!IsDead) transform.localScale = baseScale;
+            isSpecialActionRunning = false;
+            IsTelegraphing = false;
+            specialActionRoutine = null;
+        }
+
+        private void SpawnSlamShockwave(Vector3 origin, float maxWidth)
+        {
+            var wave = new GameObject("BossSlamShockwave");
+            wave.transform.position = origin;
+            var wsr = wave.AddComponent<SpriteRenderer>();
+            wsr.sprite = CreateSolidSprite();
+            wsr.color = new Color(1f, 0.52f, 0.34f, 0.88f);
+            wsr.sortingLayerName = "Characters";
+            wsr.sortingOrder = 6;
+            wave.AddComponent<ShockwaveExpandFade>().Init(maxWidth, 0.30f);
+        }
+
+        private void BuildBossTelegraphVisual()
+        {
+            bossTelegraphZone = new GameObject("BossTelegraph");
+            bossTelegraphZone.transform.SetParent(transform, false);
+            bossTelegraphSr = bossTelegraphZone.AddComponent<SpriteRenderer>();
+            bossTelegraphSr.sprite = CreateSolidSprite();
+            bossTelegraphSr.color = new Color(1f, 0.36f, 0.24f, 0.55f);
+            bossTelegraphSr.sortingLayerName = "Characters";
+            bossTelegraphSr.sortingOrder = 2;
+            bossTelegraphZone.SetActive(false);
+        }
+
+        private void HideBossTelegraph()
+        {
+            if (bossTelegraphZone != null) bossTelegraphZone.SetActive(false);
+        }
+
+        private static Sprite CreateSolidSprite()
+        {
+            if (s_cachedSolidSprite != null) return s_cachedSolidSprite;
+            var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            tex.SetPixel(0, 0, Color.white);
+            tex.Apply();
+            s_cachedSolidSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
+            return s_cachedSolidSprite;
+        }
+    }
+
+    /// <summary>
+    /// Expanding pixel-clean ground shockwave visual for Boss Dragon's Heavy Slam attack.
+    /// </summary>
+    public class ShockwaveExpandFade : MonoBehaviour
+    {
+        private SpriteRenderer sr;
+        private float targetWidth = 6.8f;
+        private float duration = 0.30f;
+        private float elapsed;
+
+        public void Init(float maxWidth, float lifetime)
+        {
+            targetWidth = Mathf.Max(1f, maxWidth);
+            duration = Mathf.Max(0.1f, lifetime);
+            sr = GetComponent<SpriteRenderer>();
+            transform.localScale = new Vector3(1.0f, 0.38f, 1f);
+        }
+
+        private void Update()
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float w = Mathf.Lerp(1.0f, targetWidth, 1f - (1f - t) * (1f - t));
+            float h = Mathf.Lerp(0.46f, 0.14f, t);
+            transform.localScale = new Vector3(w, h, 1f);
+            if (sr != null)
+            {
+                Color c = sr.color;
+                c.a = 0.88f * (1f - t);
+                sr.color = c;
+            }
+            if (t >= 1f) Destroy(gameObject);
+        }
+    }
+}

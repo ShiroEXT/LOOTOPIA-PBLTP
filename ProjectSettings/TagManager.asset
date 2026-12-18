@@ -2,7 +2,7 @@
 %TAG !u! tag:unity3d.com,2011:
 --- !u!78 &1
 TagManager:
-  serializedVersion: 2
+  serializedVersion: 3
   tags: []
   layers:
   - Default
@@ -13,7 +13,7 @@ TagManager:
   - UI
   - 
   - 
-  - 
+  - Ground
   - 
   - 
   - 
@@ -41,3 +41,20 @@ TagManager:
   - name: Default
     uniqueID: 0
     locked: 0
+  - name: Background
+    uniqueID: 332801859
+    locked: 0
+  - name: Midground
+    uniqueID: 2133892005
+    locked: 0
+  - name: Ground
+    uniqueID: 2024493864
+    locked: 0
+  - name: Characters
+    uniqueID: 751597306
+    locked: 0
+  - name: Foreground
+    uniqueID: 812909500
+    locked: 0
+  m_RenderingLayers:
+  - Default
