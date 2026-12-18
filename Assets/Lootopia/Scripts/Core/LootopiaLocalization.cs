@@ -108,14 +108,25 @@ namespace Lootopia
         {
             // Main Menu
             { "menu_subtitle", ("Berburu Monster  •  Jual Material  •  Belajar Kripto", "Hunt Monsters  •  Trade Materials  •  Learn Crypto") },
-            { "menu_play", ("Mulai Permainan", "Play Game") },
-            { "menu_settings", ("Pengaturan", "Settings") },
-            { "menu_exit", ("Keluar", "Exit") },
+            { "menu_play", ("PLAY", "PLAY") },
+            { "menu_settings", ("SETTINGS", "SETTINGS") },
+            { "menu_credits", ("CREDITS", "CREDITS") },
+            { "menu_exit", ("EXIT", "EXIT") },
+            { "menu_loading", ("Memuat Kota Lootopia...", "Loading Lootopia City...") },
             { "menu_resume", ("Lanjutkan Petualangan", "Resume Adventure") },
             { "menu_main_menu", ("Kembali ke Menu", "Return to Menu") },
             { "menu_back", ("Kembali", "Back") },
             { "menu_close_esc", ("Tutup [Esc]", "Close [Esc]") },
-            { "menu_version", ("Lootopia v2.2  •  Edisi Bilingual", "Lootopia v2.2  •  Bilingual Edition") },
+            { "menu_version", ("Lootopia v2.2", "Lootopia v2.2") },
+
+            // Credits & Exit Confirmation
+            { "credits_title", ("CREDITS", "CREDITS") },
+            { "credits_body", ("<b>LOOTOPIA</b>\nGame Edukasi 2D Urban Pixel Art — Project PBLTP\n\n<b>Teknologi & Sistem</b>\nUnity 2D URP  •  TextMeshPro SDF  •  Unity Input System\n\n<b>Visual & Antarmuka</b>\nAset Kota Modern Pastel & UI Pixel Art Lootopia\n(Koleksi referensi resmi project)\n\n<b>Audio</b>\nUI Click SFX — Assets/Audio/SFX/SFX UI.wav", "<b>LOOTOPIA</b>\n2D Urban Pixel Art Educational Game — Project PBLTP\n\n<b>Engine & Systems</b>\nUnity 2D URP  •  TextMeshPro SDF  •  Unity Input System\n\n<b>Visuals & Interface</b>\nLootopia Pastel Modern City & Pixel Art UI Assets\n(Official project reference assets)\n\n<b>Audio</b>\nUI Click SFX — Assets/Audio/SFX/SFX UI.wav") },
+            { "exit_confirm_title", ("KONFIRMASI KELUAR", "EXIT CONFIRMATION") },
+            { "exit_confirm_body", ("Apakah kamu yakin ingin keluar dari Lootopia?", "Are you sure you want to exit Lootopia?") },
+            { "exit_yes", ("YA", "YES") },
+            { "exit_cancel", ("BATAL", "CANCEL") },
+            { "exit_editor_note", ("Mode Editor aktif — keluar dinonaktifkan demi keamanan.", "Editor Mode active — quit is safely disabled.") },
 
             // Settings
             { "settings_title", ("PENGATURAN", "SETTINGS") },
@@ -126,6 +137,11 @@ namespace Lootopia
             { "settings_volume", ("Volume Utama: {0}%", "Master Volume: {0}%") },
             { "settings_sfx_on", ("Efek Suara (SFX): AKTIF", "Sound Effects (SFX): ON") },
             { "settings_sfx_off", ("Efek Suara (SFX): NONAKTIF", "Sound Effects (SFX): OFF") },
+            { "settings_display", ("TAMPILAN", "DISPLAY") },
+            { "settings_fullscreen_on", ("Layar Penuh: AKTIF", "Fullscreen: ON") },
+            { "settings_fullscreen_off", ("Layar Penuh: NONAKTIF", "Fullscreen: OFF") },
+            { "settings_resolution", ("Resolusi: {0}x{1}", "Resolution: {0}x{1}") },
+            { "settings_quality", ("Kualitas Grafis: {0}", "Graphics Quality: {0}") },
             { "settings_controls_label", ("Kontrol", "Controls") },
 
             // Gameplay HUD & Controls
