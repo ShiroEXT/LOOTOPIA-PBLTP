@@ -368,7 +368,35 @@ namespace Lootopia
             { "dlg_close_pad", ("Tutup [{0}]", "Close [{0}]") },
             { "modal_pad_footer", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu") },
             { "modal_pad_footer_sub", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu   •   [{4}/{5}] Sub-Tab", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu   •   [{4}/{5}] Sub-Tab") },
-            { "menu_pad_footer", ("D-Pad / L-Stick: Navigasi   •   [{0}] Pilih   •   [{1}] Kembali", "D-Pad / L-Stick: Navigate   •   [{0}] Confirm   •   [{1}] Back") }
+            { "menu_pad_footer", ("D-Pad / L-Stick: Navigasi   •   [{0}] Pilih   •   [{1}] Kembali", "D-Pad / L-Stick: Navigate   •   [{0}] Confirm   •   [{1}] Back") },
+
+            // Global Leaderboard & Player Nickname Modal
+            { "lb_title", ("GLOBAL LEADERBOARD", "GLOBAL LEADERBOARD") },
+            { "lb_col_rank", ("#", "#") },
+            { "lb_col_nick", ("NICKNAME", "NICKNAME") },
+            { "lb_col_lumen", ("FINAL LUMEN", "FINAL LUMEN") },
+            { "lb_refresh", ("Refresh", "Refresh") },
+            { "lb_loading", ("Memuat Global Leaderboard...", "Loading Global Leaderboard...") },
+            { "lb_empty", ("Belum ada skor tercatat.\nMainkan satu run untuk mencetak peringkat!", "No scores recorded yet.\nComplete a run to post your rank!") },
+            { "lb_err_not_configured", ("Server Global Leaderboard belum dikonfigurasi.\nMode offline tetap dapat dimainkan normal.", "Global Leaderboard server is not configured yet.\nOffline gameplay remains fully playable.") },
+            { "lb_err_offline", ("Tidak ada koneksi internet.\nSkor akan dikirim otomatis saat online.", "No internet connection.\nScores will sync automatically when online.") },
+            { "lb_err_server", ("Gagal terhubung ke server leaderboard (HTTP {0}).\nTekan Refresh untuk mencoba lagi.", "Failed to reach leaderboard server (HTTP {0}).\nPress Refresh to retry.") },
+            { "lb_pending_queue", ("{0} skor menunggu sinkronisasi online", "{0} score(s) queued for online sync") },
+            { "lb_player_outside", ("Posisi Kamu:  #{0}  {1}  —  {2:0.##} LMN", "Your Rank:  #{0}  {1}  —  {2:0.##} LMN") },
+            { "lb_personal_reset_btn", ("Reset Personal Best", "Reset Personal Best") },
+            { "lb_personal_reset_title", ("RESET PERSONAL BEST", "RESET PERSONAL BEST") },
+            { "lb_personal_reset_body", ("Hapus skor terbaik milik kamu saja dari Global Leaderboard?\nSkor pemain lain tidak akan terpengaruh.", "Delete only your own personal best from the Global Leaderboard?\nOther players' scores will not be affected.") },
+            { "lb_personal_reset_done", ("Personal best berhasil dihapus.", "Personal best has been reset.") },
+            { "lb_personal_reset_offline", ("Antrean lokal dibersihkan. Server online belum terhubung.", "Local queue cleared. Online server is not connected.") },
+            { "nick_title", ("MASUKKAN NICKNAME", "ENTER NICKNAME") },
+            { "nick_subtitle", ("Nama ini ditampilkan pada Global Leaderboard berdasarkan Final Lumen Balance.", "This name appears on the Global Leaderboard based on Final Lumen Balance.") },
+            { "nick_placeholder", ("Ketik nickname (3–16 karakter)...", "Type nickname (3–16 chars)...") },
+            { "nick_start_btn", ("MULAI", "START") },
+            { "nick_err_empty", ("Nickname tidak boleh kosong.", "Nickname cannot be empty.") },
+            { "nick_err_short", ("Nickname minimal 3 karakter.", "Nickname must be at least 3 characters.") },
+            { "nick_err_long", ("Nickname maksimal 16 karakter.", "Nickname must be at most 16 characters.") },
+            { "nick_err_chars", ("Gunakan huruf, angka, spasi, '_' atau '-'.", "Use only letters, numbers, spaces, '_' or '-'.") },
+            { "credits_body_real", ("<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Pengembang:</b> Tim PBLTP Lootopia\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>Audio UI:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visual:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nTerima kasih telah bermain Lootopia!", "<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Developer:</b> PBLTP Lootopia Team\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>UI Audio:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visuals:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nThank you for playing Lootopia!") }
         };
     }
 }

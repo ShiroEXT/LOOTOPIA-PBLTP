@@ -51,7 +51,10 @@ namespace Lootopia
         private bool bossRewardClaimed;
         private bool notifiedBossSealReady;
         private bool victoryTriggered;
+        private bool runSubmittedToLeaderboard;
         private bool warnedMissingVictoryObjectives;
+
+        public string CurrentRunId { get; private set; }
         private float lastSellUnscaledTime = -10f;
         private float lastSinkUnscaledTime = -10f;
         private Coroutine respawnCoroutine;
@@ -123,6 +126,8 @@ namespace Lootopia
             CurrentState = GameState.Playing;
             Lives = MaxLives;
             victoryTriggered = false;
+            runSubmittedToLeaderboard = false;
+            CurrentRunId = Guid.NewGuid().ToString("N");
 
             Inventory = new InventorySystem();
             Wallet = new WalletSystem(StartingLumen);
@@ -212,6 +217,7 @@ namespace Lootopia
             SetGameState(GameState.Victory);
             Sfx?.Play(SfxType.CryptoTrade, 1f);
             UIState?.OpenPanel(UIPanelType.Victory);
+            SubmitRunToLeaderboard(RunOutcomeType.Victory);
         }
 
         public void HandlePlayerDeath(PlayerHealth playerHealth)
@@ -270,6 +276,23 @@ namespace Lootopia
             SetGameState(GameState.GameOver);
             Sfx?.Play(SfxType.Error, 1f);
             UIState?.OpenPanel(UIPanelType.GameOver);
+            SubmitRunToLeaderboard(RunOutcomeType.GameOver);
+        }
+
+        private void SubmitRunToLeaderboard(RunOutcomeType outcome)
+        {
+            if (runSubmittedToLeaderboard) return;
+            runSubmittedToLeaderboard = true;
+            float finalLumen = Wallet != null ? Wallet.LumenBalance : 0f;
+            LeaderboardManager.EnsureInstance().SubmitCompletedRun(
+                CurrentRunId,
+                finalLumen,
+                outcome,
+                monstersDefeatedCount,
+                CompletedMilestonesCount,
+                TotalCombatIncome,
+                TradingRealizedPnL,
+                totalLumenSpent);
         }
 
         public void RetryGame()
@@ -288,6 +311,8 @@ namespace Lootopia
 
             Time.timeScale = 1f;
             victoryTriggered = false;
+            runSubmittedToLeaderboard = false;
+            CurrentRunId = Guid.NewGuid().ToString("N");
             warnedMissingVictoryObjectives = false;
             monstersDefeatedCount = 0;
             zone1Kills = 0;
