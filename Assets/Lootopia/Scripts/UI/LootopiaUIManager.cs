@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -103,6 +104,10 @@ namespace Lootopia
         private Image powerCooldownOverlay;
         private TextMeshProUGUI powerCountdownText;
         private TextMeshProUGUI powerStatusText;
+        private TextMeshProUGUI dashKeyBadgeText;
+        private Image dashKeyPadIcon;
+        private TextMeshProUGUI powerKeyBadgeText;
+        private Image powerKeyPadIcon;
 
         private static Sprite s_whiteUiSprite;
 
@@ -205,6 +210,51 @@ namespace Lootopia
         private InputAction eduKey;
         private InputAction potionKey;
         private InputAction escKey;
+        private InputAction padStartKey;
+        private InputAction padSelectKey;
+        private InputAction padCancelKey;
+        private InputAction padPrevTabKey;
+        private InputAction padNextTabKey;
+        private InputAction padSubPrevKey;
+        private InputAction padSubNextKey;
+        private ControlsHint controlsHintComp;
+        private TextMeshProUGUI hudInvBtnText;
+        private TextMeshProUGUI hudExchBtnText;
+        private TextMeshProUGUI hudEduBtnText;
+        private TextMeshProUGUI hudPauseBtnText;
+        private TextMeshProUGUI dlgCloseBtnText;
+        private GameObject modalPadFooter;
+        private TextMeshProUGUI modalPadFooterText;
+        private Image modalPadConfirmIcon;
+        private Image modalPadBackIcon;
+
+        // Gameplay Settings Controller Tab elements
+        private Button settingsTabGeneralBtn;
+        private Button settingsTabPadBtn;
+        private GameObject settingsGeneralContainer;
+        private GameObject settingsPadContainer;
+        private bool settingsPadTabActive;
+        private TextMeshProUGUI padStatusText;
+        private Button padVibBtn;
+        private Image padVibImg;
+        private TextMeshProUGUI padVibText;
+        private Button padDeadzoneBtn;
+        private TextMeshProUGUI padDeadzoneText;
+        private Button padSensBtn;
+        private TextMeshProUGUI padSensText;
+        private readonly Button[] padRebindBtns = new Button[4];
+        private readonly Image[] padRebindIcons = new Image[4];
+        private readonly TextMeshProUGUI[] padRebindTexts = new TextMeshProUGUI[4];
+        private Button padResetBtn;
+
+        private static readonly UIPanelType[] HubPanels =
+        {
+            UIPanelType.Inventory,
+            UIPanelType.Merchant,
+            UIPanelType.Wallet,
+            UIPanelType.Exchange,
+            UIPanelType.Education
+        };
         private TextMeshProUGUI gameOverSummaryText;
         private TextMeshProUGUI victorySummaryText;
         private TextMeshProUGUI victoryTitleText;
@@ -223,8 +273,18 @@ namespace Lootopia
             walletKey = new InputAction("ToggleWallet", InputActionType.Button, "<Keyboard>/w");
             exchangeKey = new InputAction("ToggleExchange", InputActionType.Button, "<Keyboard>/x");
             eduKey = new InputAction("ToggleEducation", InputActionType.Button, "<Keyboard>/h");
-            potionKey = new InputAction("UsePotion", InputActionType.Button, "<Keyboard>/r");
+            potionKey = new InputAction("UsePotion", InputActionType.Button);
+            potionKey.AddBinding("<Keyboard>/r");
+            potionKey.AddBinding("<Gamepad>/dpad/up");
             escKey = new InputAction("TogglePause", InputActionType.Button, "<Keyboard>/escape");
+
+            padStartKey = new InputAction("PadStart", InputActionType.Button, "<Gamepad>/start");
+            padSelectKey = new InputAction("PadSelect", InputActionType.Button, "<Gamepad>/select");
+            padCancelKey = new InputAction("PadCancel", InputActionType.Button, "<Gamepad>/buttonEast");
+            padPrevTabKey = new InputAction("PadPrevTab", InputActionType.Button, "<Gamepad>/leftShoulder");
+            padNextTabKey = new InputAction("PadNextTab", InputActionType.Button, "<Gamepad>/rightShoulder");
+            padSubPrevKey = new InputAction("PadSubPrev", InputActionType.Button, "<Gamepad>/leftTrigger");
+            padSubNextKey = new InputAction("PadSubNext", InputActionType.Button, "<Gamepad>/rightTrigger");
 
             invKey.Enable();
             walletKey.Enable();
@@ -232,6 +292,13 @@ namespace Lootopia
             eduKey.Enable();
             potionKey.Enable();
             escKey.Enable();
+            padStartKey.Enable();
+            padSelectKey.Enable();
+            padCancelKey.Enable();
+            padPrevTabKey.Enable();
+            padNextTabKey.Enable();
+            padSubPrevKey.Enable();
+            padSubNextKey.Enable();
         }
 
         private void OnDisable()
@@ -242,15 +309,29 @@ namespace Lootopia
             eduKey?.Dispose();
             potionKey?.Dispose();
             escKey?.Dispose();
+            padStartKey?.Dispose();
+            padSelectKey?.Dispose();
+            padCancelKey?.Dispose();
+            padPrevTabKey?.Dispose();
+            padNextTabKey?.Dispose();
+            padSubPrevKey?.Dispose();
+            padSubNextKey?.Dispose();
         }
 
         private void Start()
         {
             LootopiaLocalization.EnsureInitialized();
+            LootopiaInputManager.EnsureInstance();
+            if (GetComponent<ControllerFocusHighlight>() == null)
+            {
+                gameObject.AddComponent<ControllerFocusHighlight>();
+            }
             gsm = GameStateManager.Instance;
             playerHealth = FindFirstObjectByType<PlayerHealth>();
             playerController = FindFirstObjectByType<PlayerController2D>();
             playerCombat = FindFirstObjectByType<PlayerCombat>();
+            var hintRoot = transform.Find("ControlsHint");
+            if (hintRoot != null) controlsHintComp = hintRoot.GetComponent<ControlsHint>();
             var hintTf = transform.Find("ControlsHint/Text");
             if (hintTf != null) controlsHintText = hintTf.GetComponent<TextMeshProUGUI>();
 
@@ -286,33 +367,97 @@ namespace Lootopia
                 playerHealth.OnHealthChanged -= HandleHealthChanged;
             }
             LootopiaLocalization.OnLanguageChanged -= HandleLanguageChanged;
+            LootopiaInputManager.OnActiveDeviceChanged -= HandleActiveDeviceChanged;
+            LootopiaInputManager.OnBindingsChanged -= RefreshAllUI;
+            LootopiaInputManager.OnControllerSettingsChanged -= RefreshAllUI;
+        }
+
+        private void HandleActiveDeviceChanged(InputDeviceFamily _)
+        {
+            controlsHintComp?.ShowBriefly();
+            RefreshAllUI();
+            if (gsm != null && gsm.UIState != null && gsm.UIState.ActivePanel != UIPanelType.None)
+            {
+                EnsureActiveModalSelection(gsm.UIState.ActivePanel);
+            }
         }
 
         private void Update()
         {
             if (gsm == null || gsm.UIState == null) return;
 
-            // Lock all hotkeys while in Victory, GameOver, or Respawning state
-            bool endOrRespawn = gsm.CurrentState != GameState.Playing;
-            if (!endOrRespawn && escKey != null && escKey.WasPressedThisFrame())
+            // Lock all hotkeys while in Victory, GameOver, Respawning, Boss Transition, or active Rebinding
+            bool rebinding = LootopiaInputManager.Instance != null && LootopiaInputManager.Instance.IsRebinding;
+            if (rebinding)
             {
-                if (gsm.UIState.ActivePanel == UIPanelType.GameOver || gsm.UIState.ActivePanel == UIPanelType.Victory) return;
+                UpdateSkillCooldownUI();
+                return;
+            }
+
+            bool endOrRespawn = gsm.CurrentState != GameState.Playing || gsm.IsTransitioningToBoss;
+            UIPanelType activePanel = gsm.UIState.ActivePanel;
+
+            // Keep controller focus alive inside any open modal (including Victory & GameOver)
+            if (activePanel != UIPanelType.None && LootopiaInputManager.Instance != null && LootopiaInputManager.Instance.IsUsingController)
+            {
+                EnsureActiveModalSelection(activePanel);
+            }
+
+            bool escPressed = escKey != null && escKey.WasPressedThisFrame();
+            bool padStartPressed = padStartKey != null && padStartKey.WasPressedThisFrame();
+            bool padCancelPressed = activePanel != UIPanelType.None && padCancelKey != null && padCancelKey.WasPressedThisFrame();
+
+            if (!endOrRespawn && (escPressed || padStartPressed || padCancelPressed))
+            {
+                if (activePanel == UIPanelType.GameOver || activePanel == UIPanelType.Victory) return;
                 gsm.Sfx?.Play(SfxType.UiClick);
-                if (gsm.UIState.ActivePanel != UIPanelType.None)
+                LootopiaInputManager.Instance?.SuppressGameplayInputBriefly(0.16f);
+                if (activePanel == UIPanelType.Settings)
+                {
+                    gsm.UIState.OpenPanel(UIPanelType.Pause);
+                }
+                else if (activePanel != UIPanelType.None)
                 {
                     gsm.UIState.CloseAll();
                 }
-                else
+                else if (escPressed || padStartPressed)
                 {
                     gsm.UIState.OpenPanel(UIPanelType.Pause);
                 }
             }
+            else if (!endOrRespawn && activePanel == UIPanelType.Settings)
+            {
+                // LB / RB switches between Audio & Language and Controller tabs inside Settings
+                if ((padPrevTabKey != null && padPrevTabKey.WasPressedThisFrame()) ||
+                    (padNextTabKey != null && padNextTabKey.WasPressedThisFrame()))
+                {
+                    gsm.Sfx?.Play(SfxType.UiClick);
+                    SetSettingsTab(!settingsPadTabActive);
+                    SelectDefaultForPanel(UIPanelType.Settings);
+                }
+            }
             else if (!endOrRespawn && !gsm.UIState.IsPaused)
             {
-                if (invKey != null && invKey.WasPressedThisFrame())
+                if ((invKey != null && invKey.WasPressedThisFrame()) || (padSelectKey != null && padSelectKey.WasPressedThisFrame()))
                 {
                     gsm.Sfx?.Play(SfxType.UiClick);
                     gsm.UIState.TogglePanel(UIPanelType.Inventory);
+                }
+                else if (padPrevTabKey != null && padPrevTabKey.WasPressedThisFrame())
+                {
+                    CycleHubPanel(-1);
+                }
+                else if (padNextTabKey != null && padNextTabKey.WasPressedThisFrame())
+                {
+                    CycleHubPanel(1);
+                }
+                else if (activePanel != UIPanelType.None && padSubPrevKey != null && padSubPrevKey.WasPressedThisFrame())
+                {
+                    CyclePanelSubTab(activePanel, -1);
+                }
+                else if (activePanel != UIPanelType.None && padSubNextKey != null && padSubNextKey.WasPressedThisFrame())
+                {
+                    CyclePanelSubTab(activePanel, 1);
                 }
                 else if (walletKey != null && walletKey.WasPressedThisFrame())
                 {
@@ -332,7 +477,9 @@ namespace Lootopia
                     gsm.Sfx?.Play(SfxType.UiClick);
                     gsm.UIState.TogglePanel(UIPanelType.Education);
                 }
-                else if (potionKey != null && potionKey.WasPressedThisFrame() && !gsm.UIState.IsGameplayInputBlocked)
+                else if (!gsm.UIState.IsGameplayInputBlocked &&
+                         ((potionKey != null && potionKey.WasPressedThisFrame()) ||
+                          (padSubPrevKey != null && padSubPrevKey.WasPressedThisFrame())))
                 {
                     if (!gsm.TryUseHealthPotion(out string pMsg))
                     {
@@ -375,6 +522,9 @@ namespace Lootopia
                 playerHealth.OnHealthChanged += HandleHealthChanged;
             }
             LootopiaLocalization.OnLanguageChanged += HandleLanguageChanged;
+            LootopiaInputManager.OnActiveDeviceChanged += HandleActiveDeviceChanged;
+            LootopiaInputManager.OnBindingsChanged += RefreshAllUI;
+            LootopiaInputManager.OnControllerSettingsChanged += RefreshAllUI;
         }
 
         private void HandleLanguageChanged(GameLanguage _)
@@ -589,6 +739,132 @@ namespace Lootopia
             }
 
             RefreshAllUI();
+
+            if (active == UIPanelType.None)
+            {
+                LootopiaInputManager.Instance?.CancelInteractiveRebind();
+                LootopiaInputManager.Instance?.SuppressGameplayInputBriefly(0.15f);
+                if (EventSystem.current != null)
+                {
+                    EventSystem.current.SetSelectedGameObject(null);
+                }
+            }
+            else
+            {
+                SelectDefaultForPanel(active);
+            }
+        }
+
+        private void CycleHubPanel(int delta)
+        {
+            if (gsm == null || gsm.UIState == null) return;
+            UIPanelType cur = gsm.UIState.ActivePanel;
+            if (cur == UIPanelType.Dialogue) cur = UIPanelType.Merchant;
+
+            int idx = System.Array.IndexOf(HubPanels, cur);
+            int nextIdx;
+            if (idx < 0)
+            {
+                nextIdx = delta >= 0 ? 0 : HubPanels.Length - 1;
+            }
+            else
+            {
+                nextIdx = (idx + delta + HubPanels.Length) % HubPanels.Length;
+            }
+            gsm.Sfx?.Play(SfxType.UiClick);
+            gsm.UIState.OpenPanel(HubPanels[nextIdx]);
+        }
+
+        private void CyclePanelSubTab(UIPanelType panel, int delta)
+        {
+            if (panel == UIPanelType.Merchant)
+            {
+                gsm.Sfx?.Play(SfxType.UiClick);
+                SetMerchantTab(!merchShopTabActive);
+                SelectDefaultForPanel(UIPanelType.Merchant);
+            }
+            else if (panel == UIPanelType.Exchange)
+            {
+                gsm.Sfx?.Play(SfxType.UiClick);
+                var syms = new[] { CryptoSymbol.LST, CryptoSymbol.CRN, CryptoSymbol.AET };
+                int cur = System.Array.IndexOf(syms, selectedCoin);
+                selectedCoin = syms[(Mathf.Max(0, cur) + delta + syms.Length) % syms.Length];
+                RefreshAllUI();
+            }
+            else if (panel == UIPanelType.Education)
+            {
+                gsm.Sfx?.Play(SfxType.UiClick);
+                selectedEduTopic = (selectedEduTopic + delta + EduTitleKeys.Length) % EduTitleKeys.Length;
+                RefreshAllUI();
+            }
+        }
+
+        private GameObject GetPanelContainer(UIPanelType panel)
+        {
+            switch (panel)
+            {
+                case UIPanelType.Inventory: return inventoryPanel;
+                case UIPanelType.Merchant: return merchantPanel;
+                case UIPanelType.Dialogue: return dialoguePanel;
+                case UIPanelType.Wallet: return walletPanel;
+                case UIPanelType.Exchange: return exchangePanel;
+                case UIPanelType.Education: return educationPanel;
+                case UIPanelType.Pause: return pausePanel;
+                case UIPanelType.Settings: return settingsPanel;
+                case UIPanelType.GameOver: return gameOverPanel;
+                case UIPanelType.Victory: return victoryPanel;
+                default: return null;
+            }
+        }
+
+        public void SelectDefaultForPanel(UIPanelType panel)
+        {
+            GameObject container = GetPanelContainer(panel);
+            if (container == null) return;
+
+            Selectable preferred = null;
+            switch (panel)
+            {
+                case UIPanelType.Pause:
+                    preferred = container.transform.Find("ResumeBtn")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.Dialogue:
+                    preferred = container.transform.Find("OpenShopBtn")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.Merchant:
+                    preferred = merchShopTabActive
+                        ? (sinkWeaponBuyBtn != null && sinkWeaponBuyBtn.IsInteractable() ? sinkWeaponBuyBtn : (Selectable)merchTabShopBtn)
+                        : (merchSellEverythingBtn != null && merchSellEverythingBtn.IsInteractable() ? merchSellEverythingBtn : (Selectable)merchTabShopBtn);
+                    break;
+                case UIPanelType.Exchange:
+                    preferred = container.transform.Find("Buy1")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.Education:
+                    preferred = container.transform.Find("EduTab_0")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.Settings:
+                    preferred = settingsPadTabActive
+                        ? (Selectable)padVibBtn
+                        : container.transform.Find("GeneralTabContent/LanguageCard/LangIdBtn")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.GameOver:
+                    preferred = container.transform.Find("RetryBtn")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.Victory:
+                    preferred = container.transform.Find("VictoryMenuBtn")?.GetComponent<Selectable>();
+                    break;
+            }
+
+            LootopiaInputManager.SelectFirstInteractable(container, preferred);
+        }
+
+        private void EnsureActiveModalSelection(UIPanelType panel)
+        {
+            GameObject container = GetPanelContainer(panel);
+            if (container != null)
+            {
+                LootopiaInputManager.EnsureValidSelectionInContainer(container);
+            }
         }
 
         private void ShowToast(string msg, bool isError)
@@ -648,7 +924,16 @@ namespace Lootopia
             }
             if (potionHudText != null)
             {
-                potionHudText.text = LootopiaLocalization.Format("hud_potion_chip", gsm.HealthPotions, LootopiaRules.MaxHealthPotionsHeld, gsm.WeaponTier);
+                var im = LootopiaInputManager.Instance;
+                if (im != null && im.IsUsingController)
+                {
+                    string potBtn = ControllerPromptIcons.GetButtonLabel("leftTrigger", im.ActiveDeviceFamily);
+                    potionHudText.text = LootopiaLocalization.Format("hud_potion_chip_pad", potBtn, gsm.HealthPotions, LootopiaRules.MaxHealthPotionsHeld, gsm.WeaponTier);
+                }
+                else
+                {
+                    potionHudText.text = LootopiaLocalization.Format("hud_potion_chip", gsm.HealthPotions, LootopiaRules.MaxHealthPotionsHeld, gsm.WeaponTier);
+                }
             }
             if (walletIncomeBreakdownText != null)
             {
@@ -656,6 +941,7 @@ namespace Lootopia
                     gsm.TotalCombatIncome, gsm.CombatIncomeSharePercent, gsm.TradingRealizedPnL, gsm.Market.TotalFeesPaid, gsm.TotalLumenSpent);
             }
             RefreshMerchantShopUI();
+            RefreshControllerPromptsUI();
 
             var items = LootopiaCatalog.AllItems;
             for (int i = 0; i < items.Length; i++)
@@ -877,6 +1163,7 @@ namespace Lootopia
             BuildSettingsPanel();
             BuildGameOverPanel();
             BuildVictoryPanel();
+            BuildModalControllerFooter();
             BuildBossTransitionOverlays();
         }
 
@@ -984,12 +1271,16 @@ namespace Lootopia
 
             // --- TOP-RIGHT ACTION DOCK (All >9.8:1 WCAG AAA contrast) + MARKET NEWS TICKER ---
             float rx = -18f;
-            BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnPause", "Pause", panelNavy, iconExit, InkLight, ref rx, 124f, () => ToggleFromHud(UIPanelType.Pause)), "hud_btn_pause");
-            BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnEdu", "Edukasi [H]", panelPeach, iconEdu, InkDark, ref rx, 158f, () => ToggleFromHud(UIPanelType.Education)), "hud_btn_edu");
-            BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnExchange", "Exchange [X]", panelMint, iconExchange, InkDark, ref rx, 168f, () => ToggleFromHud(UIPanelType.Exchange)), "hud_btn_exchange");
+            var btnPause = CreateHudActionBtn(hudRoot.transform, "BtnPause", "Pause", panelNavy, iconExit, InkLight, ref rx, 128f, () => ToggleFromHud(UIPanelType.Pause));
+            hudPauseBtnText = btnPause.GetComponentInChildren<TextMeshProUGUI>();
+            var btnEdu = CreateHudActionBtn(hudRoot.transform, "BtnEdu", "Edukasi [H]", panelPeach, iconEdu, InkDark, ref rx, 158f, () => ToggleFromHud(UIPanelType.Education));
+            hudEduBtnText = btnEdu.GetComponentInChildren<TextMeshProUGUI>();
+            var btnExch = CreateHudActionBtn(hudRoot.transform, "BtnExchange", "Exchange [X]", panelMint, iconExchange, InkDark, ref rx, 168f, () => ToggleFromHud(UIPanelType.Exchange));
+            hudExchBtnText = btnExch.GetComponentInChildren<TextMeshProUGUI>();
             BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnWallet", "Wallet", panelGold, iconWallet, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Wallet)), "hud_btn_wallet");
             BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnMerchant", "Pedagang", panelOrange, iconCoin, InkDark, ref rx, 148f, () => ToggleFromHud(UIPanelType.Merchant)), "hud_btn_merchant");
-            BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnInv", "Tas [I]", panelCyan, iconBag, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Inventory)), "hud_btn_inventory");
+            var btnInv = CreateHudActionBtn(hudRoot.transform, "BtnInv", "Tas [I]", panelCyan, iconBag, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Inventory));
+            hudInvBtnText = btnInv.GetComponentInChildren<TextMeshProUGUI>();
 
             // Sleek News Pill right beneath action dock (auto-size + ellipsis overflow guard)
             var newsPill = CreateSlicedPanel(hudRoot.transform, "MarketNewsPill",
@@ -1040,7 +1331,8 @@ namespace Lootopia
                 iconSkillDash != null ? iconSkillDash : BuildFallbackSkillIcon(true),
                 FallbackSprite(panelCyan, panelSprite),
                 0f, 238f,
-                out dashSlotBg, out dashIconImage, out dashCooldownOverlay, out dashCountdownText, out dashStatusText);
+                out dashSlotBg, out dashIconImage, out dashCooldownOverlay, out dashCountdownText, out dashStatusText,
+                out dashKeyBadgeText, out dashKeyPadIcon);
 
             // Charge counter ("3/3") in top-right of Dash card
             dashChargeCountText = CreateTmpText(dashCard.transform, "DashChargeCount", "3/3",
@@ -1068,7 +1360,8 @@ namespace Lootopia
                 iconSkillPowerStrike != null ? iconSkillPowerStrike : BuildFallbackSkillIcon(false),
                 FallbackSprite(panelGold, panelSprite),
                 246f, 446f,
-                out powerSlotBg, out powerIconImage, out powerCooldownOverlay, out powerCountdownText, out powerStatusText);
+                out powerSlotBg, out powerIconImage, out powerCooldownOverlay, out powerCountdownText, out powerStatusText,
+                out powerKeyBadgeText, out powerKeyPadIcon);
 
             // Compact Dungeon Milestone pill beneath skill bar (keeps entire combat lane clear!)
             var progPill = CreateSlicedPanel(hudRoot, "DungeonProgressPill",
@@ -1102,7 +1395,8 @@ namespace Lootopia
             Sprite skillIcon, Sprite readyCardSprite,
             float xMin, float xMax,
             out Image cardBg, out Image iconImg, out Image cooldownOverlay,
-            out TextMeshProUGUI countdownTmp, out TextMeshProUGUI statusTmp)
+            out TextMeshProUGUI countdownTmp, out TextMeshProUGUI statusTmp,
+            out TextMeshProUGUI keyBadgeTmp, out Image keyBadgePadIcon)
         {
             var card = CreateSlicedPanel(parent, objectName,
                 new Vector2(0f, 0f), new Vector2(0f, 1f),
@@ -1151,15 +1445,18 @@ namespace Lootopia
 
             var keyBadge = CreateSlicedPanel(card.transform, "KeyBadge",
                 new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(74f, 8f), new Vector2(142f, 34f),
+                new Vector2(74f, 8f), new Vector2(144f, 34f),
                 FallbackSprite(panelNavy, panelSprite));
-            var keyTmp = CreateTmpText(keyBadge.transform, "KeyText", keyLabel,
+            keyBadgePadIcon = CreateIcon(keyBadge.transform, "PadIcon", null,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(5f, -10f), new Vector2(25f, 10f));
+            keyBadgePadIcon.gameObject.SetActive(false);
+            keyBadgeTmp = CreateTmpText(keyBadge.transform, "KeyText", keyLabel,
                 LootopiaTextStyle.Button, 13.5f, InkLight, TextAlignmentOptions.Center,
                 Vector2.zero, Vector2.one, new Vector2(4f, 2f), new Vector2(-4f, -2f));
-            keyTmp.textWrappingMode = TextWrappingModes.NoWrap;
-            keyTmp.enableAutoSizing = true;
-            keyTmp.fontSizeMin = 10.5f;
-            keyTmp.fontSizeMax = 13.5f;
+            keyBadgeTmp.textWrappingMode = TextWrappingModes.NoWrap;
+            keyBadgeTmp.enableAutoSizing = true;
+            keyBadgeTmp.fontSizeMin = 10f;
+            keyBadgeTmp.fontSizeMax = 13.5f;
 
             statusTmp = CreateTmpText(card.transform, "ReadyStatus", "SIAP",
                 LootopiaTextStyle.Button, 14.5f, ProfitGreen, TextAlignmentOptions.MidlineRight,
@@ -1694,11 +1991,12 @@ namespace Lootopia
                     if (dialogueBodyText != null) dialogueBodyText.text = LootopiaLocalization.Get(MerchantTipKeys[dialogueTipIndex]);
                 }, iconEdu), "dlg_next_tip");
 
-            BindBtnLoc(CreatePocketButton(dialoguePanel.transform, "CloseDialogueBtn", "Tutup [Esc]", 19f, panelGrey, InkDark,
+            var closeDlgBtn = CreatePocketButton(dialoguePanel.transform, "CloseDialogueBtn", "Tutup [Esc]", 19f, panelGrey, InkDark,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-248f, 20f), new Vector2(-24f, 70f), () =>
                 {
                     gsm?.UIState?.CloseAll();
-                }), "menu_close_esc");
+                });
+            dlgCloseBtnText = closeDlgBtn.GetComponentInChildren<TextMeshProUGUI>();
 
             dialoguePanel.SetActive(false);
         }
@@ -1923,12 +2221,27 @@ namespace Lootopia
 
         private void BuildSettingsPanel()
         {
-            settingsPanel = CreatePocketWindow("SettingsPanel", "PENGATURAN", panelOrange, iconSettings, InkDark, 640f, 560f);
+            settingsPanel = CreatePocketWindow("SettingsPanel", "PENGATURAN", panelOrange, iconSettings, InkDark, 720f, 670f);
             BindWindowTitle(settingsPanel, "settings_title");
 
-            // Language Selection Card (Indonesia / English)
-            var langCard = CreateSlicedPanel(settingsPanel.transform, "LanguageCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -208f), new Vector2(-28f, -96f),
+            // Settings Tabs: [Audio & Language] | [Controller] (switchable via click, D-Pad, or LB/RB)
+            settingsTabGeneralBtn = CreatePocketButton(settingsPanel.transform, "TabGeneralBtn", "Audio & Bahasa", 19f, panelCyan, InkDark,
+                new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(28f, -142f), new Vector2(-6f, -96f), () => SetSettingsTab(false));
+            BindBtnLoc(settingsTabGeneralBtn, "settings_tab_general");
+
+            settingsTabPadBtn = CreatePocketButton(settingsPanel.transform, "TabControllerBtn", "Controller", 19f, panelGold, InkDark,
+                new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(6f, -142f), new Vector2(-28f, -96f), () => SetSettingsTab(true));
+            BindBtnLoc(settingsTabPadBtn, "settings_tab_controller");
+
+            // --- TAB 0: GENERAL (Language + Audio) ---
+            settingsGeneralContainer = new GameObject("GeneralTabContent");
+            settingsGeneralContainer.transform.SetParent(settingsPanel.transform, false);
+            var genRt = settingsGeneralContainer.AddComponent<RectTransform>();
+            genRt.anchorMin = Vector2.zero; genRt.anchorMax = Vector2.one;
+            genRt.offsetMin = Vector2.zero; genRt.offsetMax = Vector2.zero;
+
+            var langCard = CreateSlicedPanel(settingsGeneralContainer.transform, "LanguageCard",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -268f), new Vector2(-28f, -156f),
                 FallbackSprite(cardCyan, panelCyan));
             BindLoc(CreateTmpText(langCard.transform, "LangHeading", "BAHASA / LANGUAGE", LootopiaTextStyle.Subheading, 20f, InkDark, TextAlignmentOptions.MidlineLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -40f), new Vector2(-18f, -8f)), "settings_language");
@@ -1951,14 +2264,13 @@ namespace Lootopia
             langEnBtnText = enBtn.GetComponentInChildren<TextMeshProUGUI>();
             BindLoc(langEnBtnText, "settings_lang_en");
 
-            var audioCard = CreateSlicedPanel(settingsPanel.transform, "AudioCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -342f), new Vector2(-28f, -220f),
+            var audioCard = CreateSlicedPanel(settingsGeneralContainer.transform, "AudioCard",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -404f), new Vector2(-28f, -282f),
                 FallbackSprite(cardPeach, panelPeach));
 
             volumeLabel = CreateTmpText(audioCard.transform, "VolLabel", "Master Volume: 70%", LootopiaTextStyle.Subheading, 22f, InkDark, TextAlignmentOptions.MidlineLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(20f, -52f), new Vector2(-20f, -12f));
 
-            // Crisp Pocket GUI Pixel Slider (Navy 9-slice track + Mint fill + Gold indigo-outlined knob)
             var sliderGo = new GameObject("VolumeSlider");
             sliderGo.transform.SetParent(audioCard.transform, false);
             var srt = sliderGo.AddComponent<RectTransform>();
@@ -1971,7 +2283,6 @@ namespace Lootopia
             sBg.type = Image.Type.Sliced;
             sBg.color = Color.white;
 
-            // Fill Area inset inside Navy border
             var fillArea = new GameObject("FillArea");
             fillArea.transform.SetParent(sliderGo.transform, false);
             var fart = fillArea.AddComponent<RectTransform>();
@@ -1991,7 +2302,6 @@ namespace Lootopia
             flImg.type = Image.Type.Sliced;
             flImg.color = Color.white;
 
-            // Handle Slide Area with bold indigo-outlined Gold knob
             var handleArea = new GameObject("HandleSlideArea");
             handleArea.transform.SetParent(sliderGo.transform, false);
             var hart = handleArea.AddComponent<RectTransform>();
@@ -2022,8 +2332,8 @@ namespace Lootopia
                 RefreshAllUI();
             });
 
-            var sfxBtn = CreatePocketButton(settingsPanel.transform, "SfxToggleBtn", "Efek Suara (SFX): AKTIF", 22f, panelMint, InkDark,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-230f, -424f), new Vector2(230f, -360f), () =>
+            var sfxBtn = CreatePocketButton(settingsGeneralContainer.transform, "SfxToggleBtn", "Efek Suara (SFX): AKTIF", 21f, panelMint, InkDark,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -488f), new Vector2(240f, -424f), () =>
                 {
                     if (gsm?.Sfx != null)
                     {
@@ -2036,11 +2346,248 @@ namespace Lootopia
             sfxToggleImage = sfxBtn.GetComponent<Image>();
             sfxToggleText = sfxBtn.GetComponentInChildren<TextMeshProUGUI>();
 
+            // --- TAB 1: CONTROLLER SETTINGS & REBINDING ---
+            settingsPadContainer = new GameObject("ControllerTabContent");
+            settingsPadContainer.transform.SetParent(settingsPanel.transform, false);
+            var padRt = settingsPadContainer.AddComponent<RectTransform>();
+            padRt.anchorMin = Vector2.zero; padRt.anchorMax = Vector2.one;
+            padRt.offsetMin = Vector2.zero; padRt.offsetMax = Vector2.zero;
+
+            var statusBar = CreateSlicedPanel(settingsPadContainer.transform, "PadStatusBar",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -204f), new Vector2(-28f, -154f),
+                FallbackSprite(cardCyan, panelCyan));
+            padStatusText = CreateTmpText(statusBar.transform, "PadStatusText", "", LootopiaTextStyle.Body, 18.5f, InkDark, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f));
+
+            padVibBtn = CreatePocketButton(settingsPadContainer.transform, "PadVibrationBtn", "Getaran: AKTIF", 19f, panelMint, InkDark,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -264f), new Vector2(-28f, -214f), () =>
+                {
+                    var im = LootopiaInputManager.EnsureInstance();
+                    im.SetVibrationEnabled(!im.VibrationEnabled);
+                });
+            padVibImg = padVibBtn.GetComponent<Image>();
+            padVibText = padVibBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            padDeadzoneBtn = CreatePocketButton(settingsPadContainer.transform, "PadDeadzoneBtn", "Deadzone: 20%", 18.5f, panelPeach, InkDark,
+                new Vector2(0f, 1f), new Vector2(0.49f, 1f), new Vector2(28f, -324f), new Vector2(-6f, -274f), () =>
+                {
+                    LootopiaInputManager.EnsureInstance().CycleDeadzone();
+                });
+            padDeadzoneText = padDeadzoneBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            padSensBtn = CreatePocketButton(settingsPadContainer.transform, "PadSensitivityBtn", "Sensitivitas: 100%", 18.5f, panelPeach, InkDark,
+                new Vector2(0.51f, 1f), new Vector2(1f, 1f), new Vector2(6f, -324f), new Vector2(-28f, -274f), () =>
+                {
+                    LootopiaInputManager.EnsureInstance().CycleSensitivity();
+                });
+            padSensText = padSensBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            // 2x2 Grid of Interactive Rebind Buttons (Jump, Attack, Power Strike, Dash)
+            for (int i = 0; i < 4; i++)
+            {
+                int actIdx = i;
+                RebindableGamepadAction action = (RebindableGamepadAction)actIdx;
+                bool leftCol = (i % 2) == 0;
+                int row = i / 2;
+                float top = -336f - row * 62f;
+                Vector2 aMin = new Vector2(leftCol ? 0f : 0.51f, 1f);
+                Vector2 aMax = new Vector2(leftCol ? 0.49f : 1f, 1f);
+                Vector2 oMin = new Vector2(leftCol ? 28f : 6f, top - 52f);
+                Vector2 oMax = new Vector2(leftCol ? -6f : -28f, top);
+
+                Sprite icon = ControllerPromptIcons.GetActionIcon(action);
+                padRebindBtns[i] = CreatePocketButton(settingsPadContainer.transform, $"RebindBtn_{action}", action.ToString(), 17.5f, panelCream, InkDark,
+                    aMin, aMax, oMin, oMax, () =>
+                    {
+                        LootopiaInputManager.EnsureInstance().StartInteractiveRebind(action, RefreshAllUI);
+                    }, icon);
+                padRebindIcons[i] = padRebindBtns[i].transform.Find("Icon")?.GetComponent<Image>();
+                padRebindTexts[i] = padRebindBtns[i].GetComponentInChildren<TextMeshProUGUI>();
+            }
+
+            padResetBtn = CreatePocketButton(settingsPadContainer.transform, "PadResetBtn", "Reset Kontrol Controller", 18.5f, panelGold, InkDark,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -522f), new Vector2(-28f, -470f), () =>
+                {
+                    LootopiaInputManager.EnsureInstance().ResetControllerBindings();
+                    gsm?.UIState?.Notify(LootopiaLocalization.Get("pad_reset_done"));
+                });
+            BindBtnLoc(padResetBtn, "pad_reset_btn");
+
             BindBtnLoc(CreatePocketButton(settingsPanel.transform, "BackToPauseBtn", "Kembali", 22f, panelNavy, InkLight,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-230f, 26f), new Vector2(230f, 86f), () =>
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-230f, 22f), new Vector2(230f, 80f), () =>
                 {
                     gsm?.UIState?.OpenPanel(UIPanelType.Pause);
                 }), "menu_back");
+
+            SetSettingsTab(false);
+        }
+
+        public void SetSettingsTab(bool showController)
+        {
+            settingsPadTabActive = showController;
+            if (settingsGeneralContainer != null) settingsGeneralContainer.SetActive(!showController);
+            if (settingsPadContainer != null) settingsPadContainer.SetActive(showController);
+            if (settingsTabGeneralBtn != null)
+            {
+                var img = settingsTabGeneralBtn.GetComponent<Image>();
+                if (img != null) img.sprite = FallbackSprite(!showController ? panelCyan : panelGrey, panelSprite);
+            }
+            if (settingsTabPadBtn != null)
+            {
+                var img = settingsTabPadBtn.GetComponent<Image>();
+                if (img != null) img.sprite = FallbackSprite(showController ? panelGold : panelGrey, panelSprite);
+            }
+            RefreshControllerPromptsUI();
+        }
+
+        private void BuildModalControllerFooter()
+        {
+            modalPadFooter = CreateSlicedPanel(modalBackdrop.transform, "ModalPadFooter",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(-430f, 12f), new Vector2(430f, 52f),
+                FallbackSprite(panelNavy, panelSprite));
+            modalPadConfirmIcon = CreateIcon(modalPadFooter.transform, "ConfirmIcon", ControllerPromptIcons.GetButtonIcon("buttonSouth", InputDeviceFamily.Xbox),
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, -12f), new Vector2(40f, 12f));
+            modalPadBackIcon = CreateIcon(modalPadFooter.transform, "BackIcon", ControllerPromptIcons.GetButtonIcon("buttonEast", InputDeviceFamily.Xbox),
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-40f, -12f), new Vector2(-16f, 12f));
+            modalPadFooterText = CreateTmpText(modalPadFooter.transform, "FooterText", "", LootopiaTextStyle.Caption, 16.5f, InkLight, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(48f, 2f), new Vector2(-48f, -2f));
+            modalPadFooterText.textWrappingMode = TextWrappingModes.NoWrap;
+            modalPadFooterText.enableAutoSizing = true;
+            modalPadFooterText.fontSizeMin = 12f;
+            modalPadFooterText.fontSizeMax = 16.5f;
+            modalPadFooter.SetActive(false);
+        }
+
+        private void RefreshControllerPromptsUI()
+        {
+            var im = LootopiaInputManager.Instance;
+            bool pad = im != null && im.IsUsingController;
+            InputDeviceFamily fam = pad ? im.ActiveDeviceFamily : (im != null && im.CurrentGamepad != null ? LootopiaInputManager.ClassifyGamepad(im.CurrentGamepad) : InputDeviceFamily.Xbox);
+
+            // 1. Bottom ControlsHint strip (never show keyboard & controller hints simultaneously!)
+            if (controlsHintText != null)
+            {
+                if (pad)
+                {
+                    controlsHintText.text = LootopiaLocalization.Format("hud_controls_hint_pad",
+                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.Jump), fam),
+                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.Attack), fam),
+                        ControllerPromptIcons.GetButtonLabel("rightTrigger", fam),
+                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.PowerStrike), fam),
+                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.Dash), fam),
+                        ControllerPromptIcons.GetButtonLabel("leftTrigger", fam),
+                        ControllerPromptIcons.GetButtonLabel("leftShoulder", fam),
+                        ControllerPromptIcons.GetButtonLabel("rightShoulder", fam),
+                        ControllerPromptIcons.GetButtonLabel("start", fam));
+                }
+                else
+                {
+                    controlsHintText.text = LootopiaLocalization.Get("hud_controls_hint");
+                }
+            }
+
+            // 2. Skill HUD Badges (pixel-art controller icon + short button name vs Keyboard key)
+            UpdateSkillBadgePrompt(dashKeyBadgeText, dashKeyPadIcon, pad, fam, RebindableGamepadAction.Dash, "Left Shift");
+            UpdateSkillBadgePrompt(powerKeyBadgeText, powerKeyPadIcon, pad, fam, RebindableGamepadAction.PowerStrike, "Q");
+
+            // 3. Top-Right HUD Buttons & Dialogue Close Button
+            if (hudInvBtnText != null) hudInvBtnText.text = LootopiaLocalization.Get(pad ? "hud_btn_inventory_pad" : "hud_btn_inventory");
+            if (hudExchBtnText != null) hudExchBtnText.text = LootopiaLocalization.Get(pad ? "hud_btn_exchange_pad" : "hud_btn_exchange");
+            if (hudEduBtnText != null) hudEduBtnText.text = LootopiaLocalization.Get(pad ? "hud_btn_edu_pad" : "hud_btn_edu");
+            if (hudPauseBtnText != null)
+            {
+                hudPauseBtnText.text = pad
+                    ? LootopiaLocalization.Format("hud_btn_pause_pad", ControllerPromptIcons.GetButtonLabel("start", fam))
+                    : LootopiaLocalization.Get("hud_btn_pause");
+            }
+            if (dlgCloseBtnText != null)
+            {
+                dlgCloseBtnText.text = pad
+                    ? LootopiaLocalization.Format("dlg_close_pad", ControllerPromptIcons.GetButtonLabel("buttonEast", fam))
+                    : LootopiaLocalization.Get("menu_close_esc");
+            }
+
+            // 4. Modal Controller Prompt Footer
+            if (modalPadFooter != null)
+            {
+                UIPanelType active = gsm != null && gsm.UIState != null ? gsm.UIState.ActivePanel : UIPanelType.None;
+                bool showFooter = pad && active != UIPanelType.None && active != UIPanelType.Dialogue;
+                modalPadFooter.SetActive(showFooter);
+                if (showFooter)
+                {
+                    modalPadFooter.transform.SetAsLastSibling();
+                    if (modalPadConfirmIcon != null) modalPadConfirmIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonSouth", fam);
+                    if (modalPadBackIcon != null) modalPadBackIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonEast", fam);
+                    bool hasSub = active == UIPanelType.Merchant || active == UIPanelType.Exchange || active == UIPanelType.Education;
+                    string aLbl = ControllerPromptIcons.GetButtonLabel("buttonSouth", fam);
+                    string bLbl = ControllerPromptIcons.GetButtonLabel("buttonEast", fam);
+                    string lbLbl = ControllerPromptIcons.GetButtonLabel("leftShoulder", fam);
+                    string rbLbl = ControllerPromptIcons.GetButtonLabel("rightShoulder", fam);
+                    if (modalPadFooterText != null)
+                    {
+                        modalPadFooterText.text = hasSub
+                            ? LootopiaLocalization.Format("modal_pad_footer_sub", aLbl, bLbl, lbLbl, rbLbl,
+                                ControllerPromptIcons.GetButtonLabel("leftTrigger", fam),
+                                ControllerPromptIcons.GetButtonLabel("rightTrigger", fam))
+                            : LootopiaLocalization.Format("modal_pad_footer", aLbl, bLbl, lbLbl, rbLbl);
+                    }
+                }
+            }
+
+            // 5. Controller Settings Tab Values
+            if (im != null)
+            {
+                if (padStatusText != null) padStatusText.text = im.GetConnectedControllerStatusText();
+                if (padVibText != null) padVibText.text = LootopiaLocalization.Get(im.VibrationEnabled ? "pad_vibration_on" : "pad_vibration_off");
+                if (padVibImg != null) padVibImg.sprite = FallbackSprite(im.VibrationEnabled ? panelMint : panelGrey, panelSprite);
+                if (padDeadzoneText != null) padDeadzoneText.text = LootopiaLocalization.Format("pad_deadzone", Mathf.RoundToInt(im.StickDeadzone * 100f));
+                if (padSensText != null) padSensText.text = LootopiaLocalization.Format("pad_sensitivity", Mathf.RoundToInt(im.StickSensitivity * 100f));
+
+                string[] actKeys = { "pad_act_jump", "pad_act_attack", "pad_act_power", "pad_act_dash" };
+                for (int i = 0; i < 4; i++)
+                {
+                    var act = (RebindableGamepadAction)i;
+                    string actName = LootopiaLocalization.Get(actKeys[i]);
+                    if (padRebindIcons[i] != null)
+                    {
+                        padRebindIcons[i].sprite = ControllerPromptIcons.GetButtonIcon(im.GetBindingControlName(act), fam);
+                        padRebindIcons[i].enabled = padRebindIcons[i].sprite != null;
+                    }
+                    if (padRebindTexts[i] != null)
+                    {
+                        bool waiting = im.IsRebinding && im.PendingRebindAction == act;
+                        string btnLbl = ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(act), fam);
+                        padRebindTexts[i].text = waiting
+                            ? LootopiaLocalization.Format("pad_rebinding_wait", actName)
+                            : LootopiaLocalization.Format("pad_rebind_fmt", actName, btnLbl);
+                    }
+                }
+            }
+        }
+
+        private static void UpdateSkillBadgePrompt(TextMeshProUGUI tmp, Image padIcon, bool isPad, InputDeviceFamily fam, RebindableGamepadAction act, string kbDefault)
+        {
+            if (tmp == null) return;
+            var im = LootopiaInputManager.Instance;
+            if (isPad && im != null)
+            {
+                string ctrl = im.GetBindingControlName(act);
+                if (padIcon != null)
+                {
+                    padIcon.sprite = ControllerPromptIcons.GetButtonIcon(ctrl, fam);
+                    padIcon.enabled = padIcon.sprite != null;
+                    padIcon.gameObject.SetActive(true);
+                }
+                tmp.rectTransform.offsetMin = new Vector2(26f, 2f);
+                tmp.text = ControllerPromptIcons.GetButtonLabel(ctrl, fam);
+            }
+            else
+            {
+                if (padIcon != null) padIcon.gameObject.SetActive(false);
+                tmp.rectTransform.offsetMin = new Vector2(4f, 2f);
+                tmp.text = kbDefault;
+            }
         }
 
         private void BuildGameOverPanel()

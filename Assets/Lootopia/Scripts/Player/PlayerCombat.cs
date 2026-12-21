@@ -67,11 +67,27 @@ namespace Lootopia
 
         private void OnEnable()
         {
+            LootopiaInputManager.OnBindingsChanged += RebuildCombatActions;
+            RebuildCombatActions();
+        }
+
+        private void OnDisable()
+        {
+            LootopiaInputManager.OnBindingsChanged -= RebuildCombatActions;
+            CancelActiveSkills(false);
+            DisposeCombatActions();
+        }
+
+        private void RebuildCombatActions()
+        {
+            DisposeCombatActions();
+
             attackAction = new InputAction("Attack", InputActionType.Button);
             attackAction.AddBinding("<Keyboard>/j");
             attackAction.AddBinding("<Keyboard>/f");
             attackAction.AddBinding("<Keyboard>/k");
-            attackAction.AddBinding("<Gamepad>/buttonWest");
+            attackAction.AddBinding(LootopiaInputManager.StaticGetBindingPath(RebindableGamepadAction.Attack));
+            attackAction.AddBinding("<Gamepad>/rightTrigger");
             attackAction.Enable();
 
             mouseAttackAction = new InputAction("MouseAttack", InputActionType.Button);
@@ -80,13 +96,12 @@ namespace Lootopia
 
             powerStrikeAction = new InputAction("PowerStrike", InputActionType.Button);
             powerStrikeAction.AddBinding("<Keyboard>/q");
+            powerStrikeAction.AddBinding(LootopiaInputManager.StaticGetBindingPath(RebindableGamepadAction.PowerStrike));
             powerStrikeAction.Enable();
         }
 
-        private void OnDisable()
+        private void DisposeCombatActions()
         {
-            CancelActiveSkills(false);
-
             attackAction?.Disable();
             attackAction?.Dispose();
             attackAction = null;
@@ -126,6 +141,10 @@ namespace Lootopia
             {
                 return;
             }
+            if (LootopiaInputManager.Instance != null && LootopiaInputManager.Instance.IsGameplayInputSuppressed)
+            {
+                return;
+            }
 
             if (powerStrikeAction != null && powerStrikeAction.WasPressedThisFrame())
             {
@@ -135,7 +154,20 @@ namespace Lootopia
                 }
             }
 
-            bool pressedKey = attackAction != null && attackAction.WasPressedThisFrame();
+            bool pressedKey = false;
+            if (attackAction != null && attackAction.WasPressedThisFrame())
+            {
+                // Context guard: when standing at Merchant NPC, gamepad X/Square triggers NPC interaction
+                // rather than swinging Julian's sword (RT/R2 or keyboard J/F/K remain available).
+                var ctrl = attackAction.activeControl;
+                bool isSharedGamepadInteract = ctrl != null && ctrl.device is Gamepad && ctrl.name != "rightTrigger";
+                bool consumedByNpc = isSharedGamepadInteract &&
+                                     (MerchantNPC.IsAnyPlayerInInteractRange || MerchantNPC.LastInteractConsumedFrame == Time.frameCount);
+                if (!consumedByNpc)
+                {
+                    pressedKey = true;
+                }
+            }
             bool pressedMouse = mouseAttackAction != null && mouseAttackAction.WasPressedThisFrame() && !IsPointerOverUI();
 
             if ((pressedKey || pressedMouse) && cooldownTimer <= 0f)
@@ -238,6 +270,7 @@ namespace Lootopia
             {
                 if (cameraFollow == null) cameraFollow = FindFirstObjectByType<CameraFollow2D>();
                 cameraFollow?.TriggerShake(0.16f, 0.18f);
+                LootopiaInputManager.Instance?.TriggerVibration(0.22f, 0.38f, 0.14f);
             }
 
             return true;

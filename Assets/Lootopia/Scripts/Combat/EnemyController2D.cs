@@ -696,6 +696,7 @@ namespace Lootopia
             VfxFactory.SpawnBurst(burstWorld, new Color(1f, 0.44f, 0.20f, 1f), 22, 6.4f);
             GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.80f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.16f);
+            LootopiaInputManager.Instance?.TriggerVibration(0.25f, 0.20f, 0.15f);
 
             if (!IsDead && !isDormant && (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked))
             {
@@ -796,6 +797,7 @@ namespace Lootopia
             VfxFactory.SpawnBurst(impactWorld, new Color(0.86f, 0.78f, 0.70f, 1f), 14, 4.8f);
             GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.95f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.22f, 0.24f);
+            LootopiaInputManager.Instance?.TriggerVibration(0.44f, 0.28f, 0.22f);
 
             // Active hitbox on impact frame ONLY (single hit per activation, strictly 3x Boss damage)
             if (!IsDead && !isDormant && (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked))

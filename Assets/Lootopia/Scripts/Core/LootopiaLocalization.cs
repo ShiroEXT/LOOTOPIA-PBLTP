@@ -339,7 +339,36 @@ namespace Lootopia
             { "boss_intro_title", ("BOSS PHASE — DRAGON", "BOSS PHASE — DRAGON") },
             { "boss_intro_sub", ("Penjaga Gerbang Timur Bangkit! Bersiaplah, Julian!", "Guardian of the East Gate Awakens! Prepare yourself, Julian!") },
             { "boss_fight_start", ("Pertarungan Boss dimulai! Gunakan Dash [Shift] & Power Strike [Q]!", "Boss fight started! Use Dash [Shift] & Power Strike [Q]!") },
-            { "wallet_income_breakdown_v2", ("<b>Ekonomi:</b>  Combat: <b>{0:0.00} LMN</b> ({1:0}%)  •  Trading P/L: <b>{2:+0.00;-0.00;0.00}</b>  •  Fee: <b>{3:0.00}</b>  •  Belanja: <b>{4:0.00}</b>", "<b>Economy:</b>  Combat: <b>{0:0.00} LMN</b> ({1:0}%)  •  Trading P/L: <b>{2:+0.00;-0.00;0.00}</b>  •  Fees: <b>{3:0.00}</b>  •  Spent: <b>{4:0.00}</b>") }
+            { "wallet_income_breakdown_v2", ("<b>Ekonomi:</b>  Combat: <b>{0:0.00} LMN</b> ({1:0}%)  •  Trading P/L: <b>{2:+0.00;-0.00;0.00}</b>  •  Fee: <b>{3:0.00}</b>  •  Belanja: <b>{4:0.00}</b>", "<b>Economy:</b>  Combat: <b>{0:0.00} LMN</b> ({1:0}%)  •  Trading P/L: <b>{2:+0.00;-0.00;0.00}</b>  •  Fees: <b>{3:0.00}</b>  •  Spent: <b>{4:0.00}</b>") },
+
+            // Controller / Gamepad Support, Dynamic Prompts & Settings
+            { "settings_tab_general", ("Audio & Bahasa", "Audio & Language") },
+            { "settings_tab_main_general", ("Audio & Tampilan", "Audio & Display") },
+            { "settings_tab_controller", ("Controller", "Controller") },
+            { "pad_status_connected", ("Controller: <b>{0}</b> (Siap)", "Controller: <b>{0}</b> (Ready)") },
+            { "pad_status_none", ("Controller: <b>Tidak Terhubung</b> (Hot-plug aktif)", "Controller: <b>Not Connected</b> (Hot-plug ready)") },
+            { "pad_vibration_on", ("Getaran (Vibration): AKTIF", "Vibration: ON") },
+            { "pad_vibration_off", ("Getaran (Vibration): NONAKTIF", "Vibration: OFF") },
+            { "pad_deadzone", ("Deadzone: {0}%", "Deadzone: {0}%") },
+            { "pad_sensitivity", ("Sensitivitas: {0}%", "Sensitivity: {0}%") },
+            { "pad_act_jump", ("Lompat", "Jump") },
+            { "pad_act_attack", ("Serang / Interaksi", "Attack / Interact") },
+            { "pad_act_power", ("Power Strike", "Power Strike") },
+            { "pad_act_dash", ("Dash", "Dash") },
+            { "pad_rebind_fmt", ("{0}: [{1}]", "{0}: [{1}]") },
+            { "pad_rebinding_wait", ("{0}: Tekan tombol...", "{0}: Press button...") },
+            { "pad_reset_btn", ("Reset Kontrol Controller", "Reset Controller Bindings") },
+            { "pad_reset_done", ("Kontrol controller dikembalikan ke default.", "Controller bindings restored to default.") },
+            { "hud_controls_hint_pad", ("L-Stick/D-Pad: Jalan   {0}: Lompat   {1}/{2}: Serang   {3}: Power Strike   {4}: Dash   {5}: Potion   {6}/{7}: Menu   {8}: Pause", "L-Stick/D-Pad: Move   {0}: Jump   {1}/{2}: Attack   {3}: Power Strike   {4}: Dash   {5}: Potion   {6}/{7}: Menus   {8}: Pause") },
+            { "hud_potion_chip_pad", ("[{0}] Potion: {1}/{2}  |  Tier {3}", "[{0}] Potion: {1}/{2}  |  Tier {3}") },
+            { "hud_btn_inventory_pad", ("Tas", "Bag") },
+            { "hud_btn_exchange_pad", ("Exchange", "Exchange") },
+            { "hud_btn_edu_pad", ("Edukasi", "Guide") },
+            { "hud_btn_pause_pad", ("Pause [{0}]", "Pause [{0}]") },
+            { "dlg_close_pad", ("Tutup [{0}]", "Close [{0}]") },
+            { "modal_pad_footer", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu") },
+            { "modal_pad_footer_sub", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu   •   [{4}/{5}] Sub-Tab", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu   •   [{4}/{5}] Sub-Tab") },
+            { "menu_pad_footer", ("D-Pad / L-Stick: Navigasi   •   [{0}] Pilih   •   [{1}] Kembali", "D-Pad / L-Stick: Navigate   •   [{0}] Confirm   •   [{1}] Back") }
         };
     }
 }
