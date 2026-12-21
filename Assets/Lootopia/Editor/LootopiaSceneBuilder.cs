@@ -1023,32 +1023,43 @@ namespace Lootopia.Editor
                 primaryFont, LootopiaTextStyle.Caption, 18f, inkLight, TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(170f, 32f));
 
-            // --- SETTINGS SUBMENU (Language, Volume, SFX, Fullscreen, Resolution, Graphics Quality) ---
+            // --- SETTINGS SUBMENU (Tabbed: [Audio & Tampilan] | [Controller]) ---
             var setOverlay = CreateSubmenuBackdrop(canvasGo.transform, "MainMenuSettingsOverlay");
-            var setWin = CreateSubmenuWindow(setOverlay.transform, "MainMenuSettingsPanel", panelCream, new Vector2(720f, 710f));
+            var setWin = CreateSubmenuWindow(setOverlay.transform, "MainMenuSettingsPanel", panelCream, new Vector2(740f, 760f));
             var setHeader = CreateSubmenuHeader(setWin.transform, panelOrange, "PENGATURAN", primaryFont, inkDark, out var setTitleTmp);
 
+            Button setTabGenBtn = CreateMenuButton(setWin.transform, "SettingsTabGeneralBtn", "Audio & Tampilan",
+                primaryFont, panelTeal, inkLight, new Vector2(0.265f, 0.855f), new Vector2(330f, 48f), null, 20f);
+            Button setTabPadBtn = CreateMenuButton(setWin.transform, "SettingsTabControllerBtn", "Controller",
+                primaryFont, panelCream, inkDark, new Vector2(0.735f, 0.855f), new Vector2(330f, 48f), null, 20f);
+
+            var setGenRoot = new GameObject("GeneralTabContent");
+            setGenRoot.transform.SetParent(setWin.transform, false);
+            var setGenRt = setGenRoot.AddComponent<RectTransform>();
+            setGenRt.anchorMin = Vector2.zero; setGenRt.anchorMax = Vector2.one;
+            setGenRt.offsetMin = Vector2.zero; setGenRt.offsetMax = Vector2.zero;
+
             // Language Card
-            var langCard = CreateSubmenuCard(setWin.transform, "LanguageCard", cardCyan, -198f, -96f);
+            var langCard = CreateSubmenuCard(setGenRoot.transform, "LanguageCard", cardCyan, -246f, -148f);
             var langHeadTmp = CreateTmpTextObject(langCard.transform, "LangHeading", "BAHASA / LANGUAGE",
                 primaryFont, LootopiaTextStyle.Subheading, 20f, inkDark, TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0.78f), new Vector2(580f, 30f));
+                new Vector2(0.5f, 0.78f), new Vector2(580f, 28f));
             Button langIdBtn = CreateMenuButton(langCard.transform, "LangIdBtn", "Indonesia",
-                primaryFont, panelTeal, inkLight, new Vector2(0.27f, 0.34f), new Vector2(270f, 48f), null);
+                primaryFont, panelTeal, inkLight, new Vector2(0.27f, 0.33f), new Vector2(270f, 46f), null, 20f);
             Button langEnBtn = CreateMenuButton(langCard.transform, "LangEnBtn", "English",
-                primaryFont, panelCream, inkDark, new Vector2(0.73f, 0.34f), new Vector2(270f, 48f), null);
+                primaryFont, panelCream, inkDark, new Vector2(0.73f, 0.33f), new Vector2(270f, 46f), null, 20f);
 
             // Audio Card
-            var audCard = CreateSubmenuCard(setWin.transform, "AudioCard", cardPeach, -372f, -210f);
+            var audCard = CreateSubmenuCard(setGenRoot.transform, "AudioCard", cardPeach, -414f, -258f);
             var volLabelTmp = CreateTmpTextObject(audCard.transform, "VolLabel", "Volume Utama: 70%",
                 primaryFont, LootopiaTextStyle.Subheading, 20f, inkDark, TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0.84f), new Vector2(580f, 30f));
+                new Vector2(0.5f, 0.84f), new Vector2(580f, 28f));
 
             var slGo = new GameObject("VolumeSlider");
             slGo.transform.SetParent(audCard.transform, false);
             var slRt = slGo.AddComponent<RectTransform>();
             slRt.anchorMin = new Vector2(0f, 1f); slRt.anchorMax = new Vector2(1f, 1f);
-            slRt.offsetMin = new Vector2(28f, -84f); slRt.offsetMax = new Vector2(-28f, -52f);
+            slRt.offsetMin = new Vector2(28f, -80f); slRt.offsetMax = new Vector2(-28f, -50f);
             var slBg = slGo.AddComponent<Image>(); slBg.sprite = panelNavy; slBg.type = Image.Type.Sliced;
 
             var fArea = new GameObject("FillArea"); fArea.transform.SetParent(slGo.transform, false);
@@ -1062,7 +1073,7 @@ namespace Lootopia.Editor
             var haRt = hArea.AddComponent<RectTransform>(); haRt.anchorMin = Vector2.zero; haRt.anchorMax = Vector2.one;
             haRt.offsetMin = new Vector2(14f, 0f); haRt.offsetMax = new Vector2(-14f, 0f);
             var hGo = new GameObject("Handle"); hGo.transform.SetParent(hArea.transform, false);
-            var hRt = hGo.AddComponent<RectTransform>(); hRt.sizeDelta = new Vector2(30f, 40f);
+            var hRt = hGo.AddComponent<RectTransform>(); hRt.sizeDelta = new Vector2(30f, 38f);
             var hImg = hGo.AddComponent<Image>(); hImg.sprite = panelGold; hImg.type = Image.Type.Sliced;
 
             var volSlider = slGo.AddComponent<Slider>();
@@ -1070,22 +1081,58 @@ namespace Lootopia.Editor
             volSlider.fillRect = fRt; volSlider.handleRect = hRt; volSlider.targetGraphic = hImg;
 
             Button sfxToggleBtn = CreateMenuButton(audCard.transform, "SfxToggleBtn", "Efek Suara (SFX): AKTIF",
-                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.22f), new Vector2(560f, 48f), null);
+                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.22f), new Vector2(560f, 46f), null, 20f);
 
             // Display Card (REAL working Fullscreen, Resolution & Graphics Quality)
-            var dispCard = CreateSubmenuCard(setWin.transform, "DisplayCard", cardCream, -592f, -384f);
+            var dispCard = CreateSubmenuCard(setGenRoot.transform, "DisplayCard", cardCream, -654f, -426f);
             var dispHeadTmp = CreateTmpTextObject(dispCard.transform, "DispHeading", "TAMPILAN",
                 primaryFont, LootopiaTextStyle.Subheading, 20f, inkDark, TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0.88f), new Vector2(580f, 28f));
+                new Vector2(0.5f, 0.89f), new Vector2(580f, 26f));
             Button fsToggleBtn = CreateMenuButton(dispCard.transform, "FullscreenToggleBtn", "Layar Penuh: AKTIF",
-                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.66f), new Vector2(560f, 46f), null);
+                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.67f), new Vector2(560f, 44f), null, 20f);
             Button resCycleBtn = CreateMenuButton(dispCard.transform, "ResolutionBtn", "Resolusi: 1920x1080",
-                primaryFont, panelCyan, inkDark, new Vector2(0.5f, 0.40f), new Vector2(560f, 46f), null);
+                primaryFont, panelCyan, inkDark, new Vector2(0.5f, 0.41f), new Vector2(560f, 44f), null, 20f);
             Button qualCycleBtn = CreateMenuButton(dispCard.transform, "QualityBtn", "Kualitas Grafis: Medium",
-                primaryFont, panelGold, inkDark, new Vector2(0.5f, 0.14f), new Vector2(560f, 46f), null);
+                primaryFont, panelGold, inkDark, new Vector2(0.5f, 0.15f), new Vector2(560f, 44f), null, 20f);
+
+            // Controller Settings & Rebinding Tab
+            var setPadRoot = new GameObject("ControllerTabContent");
+            setPadRoot.transform.SetParent(setWin.transform, false);
+            var setPadRt = setPadRoot.AddComponent<RectTransform>();
+            setPadRt.anchorMin = Vector2.zero; setPadRt.anchorMax = Vector2.one;
+            setPadRt.offsetMin = Vector2.zero; setPadRt.offsetMax = Vector2.zero;
+
+            var padStatusCard = CreateSubmenuCard(setPadRoot.transform, "PadStatusCard", cardCyan, -204f, -148f);
+            var padStatusTmp = CreateTmpTextObject(padStatusCard.transform, "PadStatusText", "Controller: Siap",
+                primaryFont, LootopiaTextStyle.Body, 19f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(640f, 42f));
+
+            Button padVibBtn = CreateMenuButton(setPadRoot.transform, "PadVibrationBtn", "Getaran (Vibration): AKTIF",
+                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.680f), new Vector2(684f, 52f), null, 20f);
+            Button padDzBtn = CreateMenuButton(setPadRoot.transform, "PadDeadzoneBtn", "Deadzone: 20%",
+                primaryFont, cardPeach, inkDark, new Vector2(0.265f, 0.596f), new Vector2(334f, 52f), null, 19f);
+            Button padSensBtn = CreateMenuButton(setPadRoot.transform, "PadSensitivityBtn", "Sensitivitas: 100%",
+                primaryFont, cardPeach, inkDark, new Vector2(0.735f, 0.596f), new Vector2(334f, 52f), null, 19f);
+
+            Button[] padRebindBtns = new Button[4];
+            for (int i = 0; i < 4; i++)
+            {
+                var act = (RebindableGamepadAction)i;
+                bool leftCol = (i % 2) == 0;
+                int row = i / 2;
+                float ay = row == 0 ? 0.506f : 0.420f;
+                float ax = leftCol ? 0.265f : 0.735f;
+                Sprite defIcon = ControllerPromptIcons.GetButtonIcon(LootopiaInputManager.GetDefaultControlName(act), InputDeviceFamily.Xbox);
+                padRebindBtns[i] = CreateMenuButton(setPadRoot.transform, $"PadRebind_{act}", act.ToString(),
+                    primaryFont, panelCream, inkDark, new Vector2(ax, ay), new Vector2(334f, 54f), defIcon, 18.5f);
+            }
+
+            Button padResetBtn = CreateMenuButton(setPadRoot.transform, "PadResetBtn", "Reset Kontrol Controller",
+                primaryFont, panelGold, inkDark, new Vector2(0.5f, 0.326f), new Vector2(684f, 54f), null, 20f);
+            setPadRoot.SetActive(false);
 
             Button setBackBtn = CreateMenuButton(setWin.transform, "SettingsBackBtn", "Kembali",
-                primaryFont, panelNavy, inkLight, new Vector2(0.5f, 0.08f), new Vector2(420f, 60f), null);
+                primaryFont, panelNavy, inkLight, new Vector2(0.5f, 0.068f), new Vector2(420f, 58f), null, 24f);
             setOverlay.SetActive(false);
 
             // --- CREDITS SUBMENU ---
@@ -1112,10 +1159,53 @@ namespace Lootopia.Editor
                 new Vector2(0.5f, 0.37f), new Vector2(540f, 34f));
             exitNoteTmp.gameObject.SetActive(false);
             Button exitYesBtn = CreateMenuButton(exitWin.transform, "ExitYesBtn", "YA",
-                primaryFont, panelBerry, inkLight, new Vector2(0.28f, 0.17f), new Vector2(220f, 60f), null);
+                primaryFont, panelBerry, inkLight, new Vector2(0.28f, 0.17f), new Vector2(220f, 60f), null, 24f);
             Button exitCancelBtn = CreateMenuButton(exitWin.transform, "ExitCancelBtn", "BATAL",
-                primaryFont, panelMint, inkDark, new Vector2(0.72f, 0.17f), new Vector2(220f, 60f), null);
+                primaryFont, panelMint, inkDark, new Vector2(0.72f, 0.17f), new Vector2(220f, 60f), null, 24f);
             exitOverlay.SetActive(false);
+
+            // --- MAIN MENU CONTROLLER PROMPT FOOTER (auto-shown only when controller is active) ---
+            var menuFooterGo = new GameObject("MainMenuPadFooter");
+            menuFooterGo.transform.SetParent(canvasGo.transform, false);
+            var mfRt = menuFooterGo.AddComponent<RectTransform>();
+            mfRt.anchorMin = new Vector2(0.5f, 0f);
+            mfRt.anchorMax = new Vector2(0.5f, 0f);
+            mfRt.offsetMin = new Vector2(-380f, 20f);
+            mfRt.offsetMax = new Vector2(380f, 60f);
+            var mfBg = menuFooterGo.AddComponent<Image>();
+            mfBg.sprite = panelNavy;
+            mfBg.type = Image.Type.Sliced;
+            mfBg.raycastTarget = false;
+
+            var mfConfirmGo = new GameObject("ConfirmPadIcon");
+            mfConfirmGo.transform.SetParent(menuFooterGo.transform, false);
+            var mfCrt = mfConfirmGo.AddComponent<RectTransform>();
+            mfCrt.anchorMin = new Vector2(0f, 0.5f); mfCrt.anchorMax = new Vector2(0f, 0.5f);
+            mfCrt.offsetMin = new Vector2(16f, -12f); mfCrt.offsetMax = new Vector2(40f, 12f);
+            var mfConfirmImg = mfConfirmGo.AddComponent<Image>();
+            mfConfirmImg.sprite = ControllerPromptIcons.GetButtonIcon("buttonSouth", InputDeviceFamily.Xbox);
+            mfConfirmImg.preserveAspect = true;
+            mfConfirmImg.raycastTarget = false;
+
+            var mfBackGo = new GameObject("BackPadIcon");
+            mfBackGo.transform.SetParent(menuFooterGo.transform, false);
+            var mfBrt = mfBackGo.AddComponent<RectTransform>();
+            mfBrt.anchorMin = new Vector2(1f, 0.5f); mfBrt.anchorMax = new Vector2(1f, 0.5f);
+            mfBrt.offsetMin = new Vector2(-40f, -12f); mfBrt.offsetMax = new Vector2(-16f, 12f);
+            var mfBackImg = mfBackGo.AddComponent<Image>();
+            mfBackImg.sprite = ControllerPromptIcons.GetButtonIcon("buttonEast", InputDeviceFamily.Xbox);
+            mfBackImg.preserveAspect = true;
+            mfBackImg.raycastTarget = false;
+
+            var mfTextTmp = CreateTmpTextObject(menuFooterGo.transform, "PadFooterText",
+                "D-Pad / L-Stick: Navigasi  •  [A] Pilih  •  [B] Kembali",
+                primaryFont, LootopiaTextStyle.Caption, 17f, inkLight, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(650f, 32f));
+            mfTextTmp.textWrappingMode = TextWrappingModes.NoWrap;
+            mfTextTmp.enableAutoSizing = true;
+            mfTextTmp.fontSizeMin = 12f;
+            mfTextTmp.fontSizeMax = 17f;
+            menuFooterGo.SetActive(false);
 
             // --- SMOOTH SCENE FADE TRANSITION OVERLAY ---
             var fadeGo = new GameObject("ScreenFadeOverlay");
@@ -1157,6 +1247,7 @@ namespace Lootopia.Editor
 
             // 5. Wire MainMenuController
             var so = new SerializedObject(menuCtrl);
+            so.FindProperty("mainButtonsContainer").objectReferenceValue = btnStack;
             so.FindProperty("playButton").objectReferenceValue = playBtn;
             so.FindProperty("settingsButton").objectReferenceValue = settingsBtn;
             so.FindProperty("creditsButton").objectReferenceValue = creditsBtn;
@@ -1193,6 +1284,44 @@ namespace Lootopia.Editor
             so.FindProperty("settingsBackButton").objectReferenceValue = setBackBtn;
             so.FindProperty("settingsBackText").objectReferenceValue = setBackBtn.GetComponentInChildren<TextMeshProUGUI>();
 
+            so.FindProperty("settingsTabGeneralButton").objectReferenceValue = setTabGenBtn;
+            so.FindProperty("settingsTabControllerButton").objectReferenceValue = setTabPadBtn;
+            so.FindProperty("settingsTabGeneralBg").objectReferenceValue = setTabGenBtn.GetComponent<Image>();
+            so.FindProperty("settingsTabControllerBg").objectReferenceValue = setTabPadBtn.GetComponent<Image>();
+            so.FindProperty("settingsTabGeneralText").objectReferenceValue = setTabGenBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("settingsTabControllerText").objectReferenceValue = setTabPadBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("settingsGeneralContainer").objectReferenceValue = setGenRoot;
+            so.FindProperty("settingsControllerContainer").objectReferenceValue = setPadRoot;
+            so.FindProperty("padStatusText").objectReferenceValue = padStatusTmp;
+            so.FindProperty("padVibrationButton").objectReferenceValue = padVibBtn;
+            so.FindProperty("padVibrationBg").objectReferenceValue = padVibBtn.GetComponent<Image>();
+            so.FindProperty("padVibrationText").objectReferenceValue = padVibBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("padDeadzoneButton").objectReferenceValue = padDzBtn;
+            so.FindProperty("padDeadzoneText").objectReferenceValue = padDzBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("padSensitivityButton").objectReferenceValue = padSensBtn;
+            so.FindProperty("padSensitivityText").objectReferenceValue = padSensBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            var spRebindBtns = so.FindProperty("padRebindButtons");
+            var spRebindIcons = so.FindProperty("padRebindIcons");
+            var spRebindTexts = so.FindProperty("padRebindTexts");
+            spRebindBtns.arraySize = 4;
+            spRebindIcons.arraySize = 4;
+            spRebindTexts.arraySize = 4;
+            for (int i = 0; i < 4; i++)
+            {
+                spRebindBtns.GetArrayElementAtIndex(i).objectReferenceValue = padRebindBtns[i];
+                var icTf = padRebindBtns[i].transform.Find("Icon");
+                spRebindIcons.GetArrayElementAtIndex(i).objectReferenceValue = icTf != null ? icTf.GetComponent<Image>() : null;
+                spRebindTexts.GetArrayElementAtIndex(i).objectReferenceValue = padRebindBtns[i].GetComponentInChildren<TextMeshProUGUI>();
+            }
+            so.FindProperty("padResetButton").objectReferenceValue = padResetBtn;
+            so.FindProperty("padResetText").objectReferenceValue = padResetBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            so.FindProperty("menuPadFooter").objectReferenceValue = menuFooterGo;
+            so.FindProperty("menuPadConfirmIcon").objectReferenceValue = mfConfirmImg;
+            so.FindProperty("menuPadBackIcon").objectReferenceValue = mfBackImg;
+            so.FindProperty("menuPadFooterText").objectReferenceValue = mfTextTmp;
+
             so.FindProperty("creditsOverlay").objectReferenceValue = credOverlay;
             so.FindProperty("creditsTitleText").objectReferenceValue = credTitleTmp;
             so.FindProperty("creditsBodyText").objectReferenceValue = credBodyTmp;
@@ -1218,9 +1347,16 @@ namespace Lootopia.Editor
 
             var esGo = new GameObject("EventSystem");
             esGo.AddComponent<EventSystem>();
-            esGo.AddComponent<InputSystemUIInputModule>();
+            var uiMod = esGo.AddComponent<InputSystemUIInputModule>();
+            uiMod.AssignDefaultActions();
 
-            Button[] allBtns = { playBtn, settingsBtn, creditsBtn, quitBtn, langIdBtn, langEnBtn, sfxToggleBtn, fsToggleBtn, resCycleBtn, qualCycleBtn, setBackBtn, credBackBtn, exitYesBtn, exitCancelBtn };
+            Button[] allBtns =
+            {
+                playBtn, settingsBtn, creditsBtn, quitBtn,
+                setTabGenBtn, setTabPadBtn, langIdBtn, langEnBtn, sfxToggleBtn, fsToggleBtn, resCycleBtn, qualCycleBtn,
+                padVibBtn, padDzBtn, padSensBtn, padRebindBtns[0], padRebindBtns[1], padRebindBtns[2], padRebindBtns[3], padResetBtn,
+                setBackBtn, credBackBtn, exitYesBtn, exitCancelBtn
+            };
             for (int i = 0; i < allBtns.Length; i++) UIButtonClickSfx.Attach(allBtns[i]);
             EnsureUIClickAudioSystem();
 
@@ -1927,7 +2063,7 @@ namespace Lootopia.Editor
 
         private static Button CreateMenuButton(
             Transform parent, string name, string label, TMP_FontAsset fontAsset,
-            Sprite panelSprite, Color textColor, Vector2 anchorPos, Vector2 size, Sprite icon = null)
+            Sprite panelSprite, Color textColor, Vector2 anchorPos, Vector2 size, Sprite icon = null, float fontSize = 32f)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -1948,24 +2084,26 @@ namespace Lootopia.Editor
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(0.92f, 0.97f, 1f, 1f);
             colors.pressedColor = new Color(0.76f, 0.75f, 0.84f, 1f);
+            colors.selectedColor = new Color(0.95f, 0.98f, 1f, 1f);
             colors.disabledColor = new Color(0.72f, 0.72f, 0.76f, 0.65f);
             btn.colors = colors;
 
-            float leftPad = 18f;
+            float leftPad = 16f;
             if (icon != null)
             {
+                bool compact = size.y <= 58f;
                 var iconGo = new GameObject("Icon");
                 iconGo.transform.SetParent(go.transform, false);
                 var irt = iconGo.AddComponent<RectTransform>();
                 irt.anchorMin = new Vector2(0f, 0.5f);
                 irt.anchorMax = new Vector2(0f, 0.5f);
-                irt.offsetMin = new Vector2(24f, -20f);
-                irt.offsetMax = new Vector2(64f, 20f);
+                irt.offsetMin = compact ? new Vector2(14f, -13f) : new Vector2(24f, -20f);
+                irt.offsetMax = compact ? new Vector2(40f, 13f) : new Vector2(64f, 20f);
                 var iImg = iconGo.AddComponent<Image>();
                 iImg.sprite = icon;
                 iImg.preserveAspect = true;
                 iImg.raycastTarget = false;
-                leftPad = 70f;
+                leftPad = compact ? 46f : 70f;
             }
 
             var labelGo = new GameObject("Text");
@@ -1973,15 +2111,19 @@ namespace Lootopia.Editor
             var labelRt = labelGo.AddComponent<RectTransform>();
             labelRt.anchorMin = Vector2.zero;
             labelRt.anchorMax = Vector2.one;
-            labelRt.offsetMin = new Vector2(leftPad, 6f);
-            labelRt.offsetMax = new Vector2(-24f, -6f);
+            labelRt.offsetMin = new Vector2(leftPad, 4f);
+            labelRt.offsetMax = new Vector2(-16f, -4f);
 
             var tmp = labelGo.AddComponent<TextMeshProUGUI>();
             tmp.text = label;
             tmp.color = textColor;
             tmp.alignment = TextAlignmentOptions.Center;
             if (fontAsset != null) tmp.font = fontAsset;
-            LootopiaTypography.ApplyStyle(tmp, LootopiaTextStyle.Button, 32f);
+            LootopiaTypography.ApplyStyle(tmp, LootopiaTextStyle.Button, fontSize);
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 13f;
+            tmp.fontSizeMax = fontSize;
 
             return btn;
         }

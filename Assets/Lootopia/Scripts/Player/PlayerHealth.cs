@@ -59,6 +59,7 @@ namespace Lootopia
             CurrentHp = Mathf.Clamp(CurrentHp - appliedDamage, 0, maxHp);
             invulnTimer = invulnerabilityDuration;
             OnHealthChanged?.Invoke(CurrentHp, maxHp);
+            LootopiaInputManager.Instance?.TriggerVibration(isBossAttack ? 0.42f : 0.30f, isBossAttack ? 0.52f : 0.38f, isBossAttack ? 0.20f : 0.14f);
 
             gsm?.Sfx?.Play(SfxType.PlayerHurt);
             VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.7f, new Color(1f, 0.35f, 0.45f, 1f), 8, 3.5f);

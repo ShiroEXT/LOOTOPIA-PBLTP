@@ -1,6 +1,8 @@
 using System.Collections;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -23,6 +25,7 @@ namespace Lootopia
         };
 
         [Header("Main Menu Buttons (Exactly 4)")]
+        [SerializeField] private GameObject mainButtonsContainer;
         [SerializeField] private Button playButton;
         [SerializeField] private Button settingsButton;
         [SerializeField] private Button creditsButton;
@@ -62,6 +65,35 @@ namespace Lootopia
         [SerializeField] private Button settingsBackButton;
         [SerializeField] private TextMeshProUGUI settingsBackText;
 
+        [Header("Settings Tabs & Controller Settings")]
+        [SerializeField] private Button settingsTabGeneralButton;
+        [SerializeField] private Button settingsTabControllerButton;
+        [SerializeField] private Image settingsTabGeneralBg;
+        [SerializeField] private Image settingsTabControllerBg;
+        [SerializeField] private TextMeshProUGUI settingsTabGeneralText;
+        [SerializeField] private TextMeshProUGUI settingsTabControllerText;
+        [SerializeField] private GameObject settingsGeneralContainer;
+        [SerializeField] private GameObject settingsControllerContainer;
+        [SerializeField] private TextMeshProUGUI padStatusText;
+        [SerializeField] private Button padVibrationButton;
+        [SerializeField] private Image padVibrationBg;
+        [SerializeField] private TextMeshProUGUI padVibrationText;
+        [SerializeField] private Button padDeadzoneButton;
+        [SerializeField] private TextMeshProUGUI padDeadzoneText;
+        [SerializeField] private Button padSensitivityButton;
+        [SerializeField] private TextMeshProUGUI padSensitivityText;
+        [SerializeField] private Button[] padRebindButtons = new Button[4];
+        [SerializeField] private Image[] padRebindIcons = new Image[4];
+        [SerializeField] private TextMeshProUGUI[] padRebindTexts = new TextMeshProUGUI[4];
+        [SerializeField] private Button padResetButton;
+        [SerializeField] private TextMeshProUGUI padResetText;
+
+        [Header("Controller Prompt Footer")]
+        [SerializeField] private GameObject menuPadFooter;
+        [SerializeField] private Image menuPadConfirmIcon;
+        [SerializeField] private Image menuPadBackIcon;
+        [SerializeField] private TextMeshProUGUI menuPadFooterText;
+
         [Header("Credits Submenu")]
         [SerializeField] private GameObject creditsOverlay;
         [SerializeField] private TextMeshProUGUI creditsTitleText;
@@ -99,10 +131,15 @@ namespace Lootopia
         private int resolutionIndex = 2; // 1920x1080 default
         private int qualityLevel;
         private bool isTransitioning;
+        private bool settingsPadTabActive;
+        private InputAction menuBackAction;
+        private InputAction menuPrevTabAction;
+        private InputAction menuNextTabAction;
 
         public bool IsSettingsOpen => settingsOverlay != null && settingsOverlay.activeSelf;
         public bool IsCreditsOpen => creditsOverlay != null && creditsOverlay.activeSelf;
         public bool IsExitConfirmOpen => exitConfirmOverlay != null && exitConfirmOverlay.activeSelf;
+        public bool IsControllerSettingsTabActive => settingsPadTabActive;
         public bool IsTransitioning => isTransitioning;
         public int ResolutionIndex => resolutionIndex;
         public int QualityLevelIndex => qualityLevel;
@@ -112,6 +149,15 @@ namespace Lootopia
         {
             Time.timeScale = 1f;
             LootopiaLocalization.EnsureInitialized();
+            LootopiaInputManager.EnsureInstance();
+            if (GetComponent<ControllerFocusHighlight>() == null)
+            {
+                gameObject.AddComponent<ControllerFocusHighlight>();
+            }
+            if (mainButtonsContainer == null && playButton != null && playButton.transform.parent != null)
+            {
+                mainButtonsContainer = playButton.transform.parent.gameObject;
+            }
 
             masterVolume = PlayerPrefs.GetFloat(PrefVolumeKey, 0.7f);
             sfxEnabled = PlayerPrefs.GetInt(PrefSfxEnabledKey, 1) == 1;
@@ -136,6 +182,21 @@ namespace Lootopia
             BindButton(qualityCycleButton, OnCycleQualityClicked);
             BindButton(settingsBackButton, OnSettingsBackClicked);
 
+            BindButton(settingsTabGeneralButton, () => SetSettingsTab(false));
+            BindButton(settingsTabControllerButton, () => SetSettingsTab(true));
+            BindButton(padVibrationButton, OnPadVibrationClicked);
+            BindButton(padDeadzoneButton, OnPadDeadzoneClicked);
+            BindButton(padSensitivityButton, OnPadSensitivityClicked);
+            BindButton(padResetButton, OnPadResetClicked);
+            if (padRebindButtons != null)
+            {
+                for (int i = 0; i < padRebindButtons.Length && i < 4; i++)
+                {
+                    int actIdx = i;
+                    BindButton(padRebindButtons[i], () => OnPadRebindClicked((RebindableGamepadAction)actIdx));
+                }
+            }
+
             BindButton(creditsBackButton, OnCreditsBackClicked);
 
             BindButton(exitYesButton, OnExitConfirmYes);
@@ -151,11 +212,14 @@ namespace Lootopia
             if (creditsOverlay != null) creditsOverlay.SetActive(false);
             if (exitConfirmOverlay != null) exitConfirmOverlay.SetActive(false);
             if (loadingLabelText != null) loadingLabelText.gameObject.SetActive(false);
+            SetSettingsTab(false);
         }
 
         private void Start()
         {
+            LootopiaInputManager.EnsureEventSystemUIActions();
             RefreshLocalizedUI();
+            SelectMainMenuDefaultButton(playButton);
             if (fadeOverlayGroup != null)
             {
                 StartCoroutine(FadeInRoutine());
@@ -164,13 +228,122 @@ namespace Lootopia
 
         private void OnEnable()
         {
+            menuBackAction = new InputAction("MenuBack", InputActionType.Button);
+            menuBackAction.AddBinding("<Keyboard>/escape");
+            menuBackAction.AddBinding("<Gamepad>/buttonEast");
+            menuBackAction.Enable();
+
+            menuPrevTabAction = new InputAction("MenuPrevTab", InputActionType.Button, "<Gamepad>/leftShoulder");
+            menuNextTabAction = new InputAction("MenuNextTab", InputActionType.Button, "<Gamepad>/rightShoulder");
+            menuPrevTabAction.Enable();
+            menuNextTabAction.Enable();
+
             LootopiaLocalization.OnLanguageChanged += HandleLanguageChanged;
+            LootopiaInputManager.OnActiveDeviceChanged += HandleActiveDeviceChanged;
+            LootopiaInputManager.OnBindingsChanged += RefreshLocalizedUI;
+            LootopiaInputManager.OnControllerSettingsChanged += RefreshLocalizedUI;
             RefreshLocalizedUI();
         }
 
         private void OnDisable()
         {
+            menuBackAction?.Dispose();
+            menuPrevTabAction?.Dispose();
+            menuNextTabAction?.Dispose();
             LootopiaLocalization.OnLanguageChanged -= HandleLanguageChanged;
+            LootopiaInputManager.OnActiveDeviceChanged -= HandleActiveDeviceChanged;
+            LootopiaInputManager.OnBindingsChanged -= RefreshLocalizedUI;
+            LootopiaInputManager.OnControllerSettingsChanged -= RefreshLocalizedUI;
+        }
+
+        private void Update()
+        {
+            if (isTransitioning) return;
+            var im = LootopiaInputManager.Instance;
+            if (im != null && im.IsRebinding) return;
+
+            if (im != null && im.IsUsingController)
+            {
+                EnsureActiveMenuSelection();
+            }
+
+            if (IsSettingsOpen &&
+                ((menuPrevTabAction != null && menuPrevTabAction.WasPressedThisFrame()) ||
+                 (menuNextTabAction != null && menuNextTabAction.WasPressedThisFrame())))
+            {
+                UIClickAudioSystem.PlayGlobalClick();
+                SetSettingsTab(!settingsPadTabActive);
+                SelectSettingsDefaultControl();
+                return;
+            }
+
+            if (menuBackAction != null && menuBackAction.WasPressedThisFrame())
+            {
+                if (IsSettingsOpen)
+                {
+                    UIClickAudioSystem.PlayGlobalClick();
+                    OnSettingsBackClicked();
+                }
+                else if (IsCreditsOpen)
+                {
+                    UIClickAudioSystem.PlayGlobalClick();
+                    OnCreditsBackClicked();
+                }
+                else if (IsExitConfirmOpen)
+                {
+                    UIClickAudioSystem.PlayGlobalClick();
+                    OnExitConfirmCancel();
+                }
+            }
+        }
+
+        private void HandleActiveDeviceChanged(InputDeviceFamily _)
+        {
+            RefreshControllerUI();
+            if (LootopiaInputManager.Instance != null && LootopiaInputManager.Instance.IsUsingController)
+            {
+                EnsureActiveMenuSelection();
+            }
+        }
+
+        private void SelectMainMenuDefaultButton(Button preferred)
+        {
+            GameObject container = mainButtonsContainer != null ? mainButtonsContainer : gameObject;
+            LootopiaInputManager.SelectFirstInteractable(container, preferred != null ? preferred : playButton);
+        }
+
+        private void SelectSettingsDefaultControl()
+        {
+            if (settingsOverlay == null) return;
+            Selectable pref = settingsPadTabActive
+                ? (Selectable)padVibrationButton
+                : (Selectable)langIdButton;
+            GameObject container = settingsPadTabActive && settingsControllerContainer != null
+                ? settingsControllerContainer
+                : (settingsGeneralContainer != null ? settingsGeneralContainer : settingsOverlay);
+            LootopiaInputManager.SelectFirstInteractable(container, pref);
+        }
+
+        private void EnsureActiveMenuSelection()
+        {
+            if (IsExitConfirmOpen)
+            {
+                LootopiaInputManager.EnsureValidSelectionInContainer(exitConfirmOverlay, exitCancelButton);
+            }
+            else if (IsCreditsOpen)
+            {
+                LootopiaInputManager.EnsureValidSelectionInContainer(creditsOverlay, creditsBackButton);
+            }
+            else if (IsSettingsOpen)
+            {
+                LootopiaInputManager.EnsureValidSelectionInContainer(settingsOverlay,
+                    settingsPadTabActive ? (Selectable)padVibrationButton : langIdButton);
+            }
+            else
+            {
+                GameObject container = mainButtonsContainer != null ? mainButtonsContainer : gameObject;
+                LootopiaInputManager.EnsureValidSelectionInContainer(container, playButton);
+            }
         }
 
         private void OnDestroy()
@@ -272,6 +445,98 @@ namespace Lootopia
             if (exitConfirmBodyText != null) exitConfirmBodyText.text = LootopiaLocalization.Get("exit_confirm_body");
             if (exitYesText != null) exitYesText.text = LootopiaLocalization.Get("exit_yes");
             if (exitCancelText != null) exitCancelText.text = LootopiaLocalization.Get("exit_cancel");
+
+            // Settings Tabs & Controller UI
+            if (settingsTabGeneralText != null) settingsTabGeneralText.text = LootopiaLocalization.Get("settings_tab_main_general");
+            if (settingsTabControllerText != null) settingsTabControllerText.text = LootopiaLocalization.Get("settings_tab_controller");
+            if (padResetText != null) padResetText.text = LootopiaLocalization.Get("pad_reset_btn");
+            RefreshControllerUI();
+        }
+
+        public void SetSettingsTab(bool showController)
+        {
+            settingsPadTabActive = showController;
+            if (settingsGeneralContainer != null) settingsGeneralContainer.SetActive(!showController);
+            if (settingsControllerContainer != null) settingsControllerContainer.SetActive(showController);
+
+            if (settingsTabGeneralBg != null && activeTabSprite != null && inactiveTabSprite != null)
+            {
+                settingsTabGeneralBg.sprite = !showController ? activeTabSprite : inactiveTabSprite;
+            }
+            if (settingsTabControllerBg != null && activeTabSprite != null && inactiveTabSprite != null)
+            {
+                settingsTabControllerBg.sprite = showController ? activeTabSprite : inactiveTabSprite;
+            }
+            if (settingsTabGeneralText != null) settingsTabGeneralText.color = !showController ? InkLight : InkDark;
+            if (settingsTabControllerText != null) settingsTabControllerText.color = showController ? InkLight : InkDark;
+
+            RefreshControllerUI();
+        }
+
+        private void RefreshControllerUI()
+        {
+            var im = LootopiaInputManager.Instance;
+            bool usingPad = im != null && im.IsUsingController;
+            InputDeviceFamily fam = usingPad
+                ? im.ActiveDeviceFamily
+                : (im != null && im.CurrentGamepad != null ? LootopiaInputManager.ClassifyGamepad(im.CurrentGamepad) : InputDeviceFamily.Xbox);
+
+            if (menuPadFooter != null)
+            {
+                menuPadFooter.SetActive(usingPad);
+                if (usingPad)
+                {
+                    if (menuPadConfirmIcon != null) menuPadConfirmIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonSouth", fam);
+                    if (menuPadBackIcon != null) menuPadBackIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonEast", fam);
+                    if (menuPadFooterText != null)
+                    {
+                        string aLbl = ControllerPromptIcons.GetButtonLabel("buttonSouth", fam);
+                        string bLbl = ControllerPromptIcons.GetButtonLabel("buttonEast", fam);
+                        menuPadFooterText.text = LootopiaLocalization.Format("menu_pad_footer", aLbl, bLbl);
+                    }
+                }
+            }
+
+            if (im == null) return;
+
+            if (padStatusText != null) padStatusText.text = im.GetConnectedControllerStatusText();
+            if (padVibrationText != null)
+            {
+                padVibrationText.text = LootopiaLocalization.Get(im.VibrationEnabled ? "pad_vibration_on" : "pad_vibration_off");
+                padVibrationText.color = InkDark;
+            }
+            if (padVibrationBg != null && sfxOnSprite != null && sfxOffSprite != null)
+            {
+                padVibrationBg.sprite = im.VibrationEnabled ? sfxOnSprite : sfxOffSprite;
+            }
+            if (padDeadzoneText != null)
+            {
+                padDeadzoneText.text = LootopiaLocalization.Format("pad_deadzone", Mathf.RoundToInt(im.StickDeadzone * 100f));
+            }
+            if (padSensitivityText != null)
+            {
+                padSensitivityText.text = LootopiaLocalization.Format("pad_sensitivity", Mathf.RoundToInt(im.StickSensitivity * 100f));
+            }
+
+            string[] actKeys = { "pad_act_jump", "pad_act_attack", "pad_act_power", "pad_act_dash" };
+            for (int i = 0; i < 4; i++)
+            {
+                var act = (RebindableGamepadAction)i;
+                string actName = LootopiaLocalization.Get(actKeys[i]);
+                if (padRebindIcons != null && i < padRebindIcons.Length && padRebindIcons[i] != null)
+                {
+                    padRebindIcons[i].sprite = ControllerPromptIcons.GetButtonIcon(im.GetBindingControlName(act), fam);
+                    padRebindIcons[i].enabled = padRebindIcons[i].sprite != null;
+                }
+                if (padRebindTexts != null && i < padRebindTexts.Length && padRebindTexts[i] != null)
+                {
+                    bool waiting = im.IsRebinding && im.PendingRebindAction == act;
+                    string btnLbl = ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(act), fam);
+                    padRebindTexts[i].text = waiting
+                        ? LootopiaLocalization.Format("pad_rebinding_wait", actName)
+                        : LootopiaLocalization.Format("pad_rebind_fmt", actName, btnLbl);
+                }
+            }
         }
 
         public void OnPlayClicked()
@@ -279,6 +544,7 @@ namespace Lootopia
             if (isTransitioning) return;
             isTransitioning = true;
             CloseAllSubmenus();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             StartCoroutine(LoadCityWithFadeRoutine());
         }
 
@@ -297,6 +563,10 @@ namespace Lootopia
             }
             fadeOverlayGroup.alpha = 0f;
             fadeOverlayGroup.blocksRaycasts = false;
+            if (!IsSettingsOpen && !IsCreditsOpen && !IsExitConfirmOpen)
+            {
+                SelectMainMenuDefaultButton(playButton);
+            }
         }
 
         private IEnumerator LoadCityWithFadeRoutine()
@@ -332,12 +602,15 @@ namespace Lootopia
             {
                 settingsOverlay.SetActive(true);
                 RefreshLocalizedUI();
+                SelectSettingsDefaultControl();
             }
         }
 
         public void OnSettingsBackClicked()
         {
+            LootopiaInputManager.Instance?.CancelInteractiveRebind();
             if (settingsOverlay != null) settingsOverlay.SetActive(false);
+            SelectMainMenuDefaultButton(settingsButton);
         }
 
         public void OnCreditsClicked()
@@ -348,12 +621,14 @@ namespace Lootopia
             {
                 creditsOverlay.SetActive(true);
                 RefreshLocalizedUI();
+                LootopiaInputManager.SelectFirstInteractable(creditsOverlay, creditsBackButton);
             }
         }
 
         public void OnCreditsBackClicked()
         {
             if (creditsOverlay != null) creditsOverlay.SetActive(false);
+            SelectMainMenuDefaultButton(creditsButton);
         }
 
         public void OnQuitClicked()
@@ -365,6 +640,7 @@ namespace Lootopia
             {
                 exitConfirmOverlay.SetActive(true);
                 RefreshLocalizedUI();
+                LootopiaInputManager.SelectFirstInteractable(exitConfirmOverlay, exitCancelButton);
             }
         }
 
@@ -386,13 +662,55 @@ namespace Lootopia
         {
             if (exitConfirmOverlay != null) exitConfirmOverlay.SetActive(false);
             if (exitNoteText != null) exitNoteText.gameObject.SetActive(false);
+            SelectMainMenuDefaultButton(quitButton);
         }
 
         public void CloseAllSubmenus()
         {
+            LootopiaInputManager.Instance?.CancelInteractiveRebind();
             if (settingsOverlay != null) settingsOverlay.SetActive(false);
             if (creditsOverlay != null) creditsOverlay.SetActive(false);
             if (exitConfirmOverlay != null) exitConfirmOverlay.SetActive(false);
+        }
+
+        private void OnPadVibrationClicked()
+        {
+            var im = LootopiaInputManager.EnsureInstance();
+            im.SetVibrationEnabled(!im.VibrationEnabled);
+            RefreshControllerUI();
+        }
+
+        private void OnPadDeadzoneClicked()
+        {
+            LootopiaInputManager.EnsureInstance().CycleDeadzone();
+            RefreshControllerUI();
+        }
+
+        private void OnPadSensitivityClicked()
+        {
+            LootopiaInputManager.EnsureInstance().CycleSensitivity();
+            RefreshControllerUI();
+        }
+
+        private void OnPadRebindClicked(RebindableGamepadAction action)
+        {
+            int idx = (int)action;
+            Button targetBtn = (padRebindButtons != null && idx >= 0 && idx < padRebindButtons.Length) ? padRebindButtons[idx] : null;
+            LootopiaInputManager.EnsureInstance().StartInteractiveRebind(action, () =>
+            {
+                RefreshControllerUI();
+                if (targetBtn != null && IsSettingsOpen)
+                {
+                    LootopiaInputManager.SelectFirstInteractable(settingsControllerContainer != null ? settingsControllerContainer : settingsOverlay, targetBtn);
+                }
+            });
+            RefreshControllerUI();
+        }
+
+        private void OnPadResetClicked()
+        {
+            LootopiaInputManager.EnsureInstance().ResetControllerBindings();
+            RefreshControllerUI();
         }
 
         private void OnVolumeChanged(float v)

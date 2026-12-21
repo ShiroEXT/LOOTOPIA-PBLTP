@@ -15,7 +15,7 @@ namespace Lootopia
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Button))]
-    public class UIButtonClickSfx : MonoBehaviour, IPointerDownHandler, IPointerExitHandler
+    public class UIButtonClickSfx : MonoBehaviour, IPointerDownHandler, IPointerExitHandler, ISubmitHandler
     {
         [SerializeField, Range(0f, 1f)] private float volumeScale = 1f;
 
@@ -55,6 +55,12 @@ namespace Lootopia
         public void OnPointerExit(PointerEventData eventData)
         {
             pointerArmed = false;
+        }
+
+        public void OnSubmit(BaseEventData eventData)
+        {
+            if (targetButton == null) targetButton = GetComponent<Button>();
+            pointerArmed = targetButton != null && targetButton.IsActive() && targetButton.IsInteractable();
         }
 
         private void Bind()

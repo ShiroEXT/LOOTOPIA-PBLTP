@@ -160,6 +160,21 @@ namespace Lootopia
 
         private void OnEnable()
         {
+            LootopiaInputManager.OnBindingsChanged += RebuildInputActions;
+            RebuildInputActions();
+        }
+
+        private void OnDisable()
+        {
+            LootopiaInputManager.OnBindingsChanged -= RebuildInputActions;
+            CancelDash(false);
+            DisposeInputActions();
+        }
+
+        private void RebuildInputActions()
+        {
+            DisposeInputActions();
+
             moveAction = new InputAction("Move", InputActionType.Value);
             moveAction.AddCompositeBinding("1DAxis")
                 .With("Negative", "<Keyboard>/a")
@@ -168,30 +183,31 @@ namespace Lootopia
                 .With("Negative", "<Keyboard>/leftArrow")
                 .With("Positive", "<Keyboard>/rightArrow");
             moveAction.AddBinding("<Gamepad>/leftStick/x");
+            moveAction.AddBinding("<Gamepad>/dpad/x");
             moveAction.Enable();
 
             jumpAction = new InputAction("Jump", InputActionType.Button);
             jumpAction.AddBinding("<Keyboard>/space");
             jumpAction.AddBinding("<Keyboard>/w");
             jumpAction.AddBinding("<Keyboard>/upArrow");
-            jumpAction.AddBinding("<Gamepad>/buttonSouth");
+            jumpAction.AddBinding(LootopiaInputManager.StaticGetBindingPath(RebindableGamepadAction.Jump));
             jumpAction.Enable();
 
             downAction = new InputAction("Down", InputActionType.Button);
             downAction.AddBinding("<Keyboard>/s");
             downAction.AddBinding("<Keyboard>/downArrow");
             downAction.AddBinding("<Gamepad>/leftStick/down");
+            downAction.AddBinding("<Gamepad>/dpad/down");
             downAction.Enable();
 
             dashAction = new InputAction("Dash", InputActionType.Button);
             dashAction.AddBinding("<Keyboard>/leftShift");
+            dashAction.AddBinding(LootopiaInputManager.StaticGetBindingPath(RebindableGamepadAction.Dash));
             dashAction.Enable();
         }
 
-        private void OnDisable()
+        private void DisposeInputActions()
         {
-            CancelDash(false);
-
             moveAction?.Disable();
             moveAction?.Dispose();
             moveAction = null;
@@ -236,11 +252,20 @@ namespace Lootopia
                 return;
             }
 
-            moveInput = moveAction != null ? Mathf.Clamp(moveAction.ReadValue<float>(), -1f, 1f) : 0f;
+            float rawMove = moveAction != null ? moveAction.ReadValue<float>() : 0f;
+            moveInput = LootopiaInputManager.Instance != null
+                ? LootopiaInputManager.Instance.ProcessHorizontalInput(rawMove, moveAction?.activeControl)
+                : Mathf.Clamp(rawMove, -1f, 1f);
             downHeld = downAction != null && downAction.IsPressed();
 
             if (moveInput > 0.05f) FacingRight = true;
             else if (moveInput < -0.05f) FacingRight = false;
+
+            if (LootopiaInputManager.Instance != null && LootopiaInputManager.Instance.IsGameplayInputSuppressed)
+            {
+                jumpBufferCounter = 0f;
+                return;
+            }
 
             if (dashAction != null && dashAction.WasPressedThisFrame())
             {

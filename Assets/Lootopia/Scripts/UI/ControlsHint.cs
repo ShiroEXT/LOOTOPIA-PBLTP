@@ -17,6 +17,14 @@ namespace Lootopia
             group.alpha = 1f;
         }
 
+        public void ShowBriefly()
+        {
+            if (group == null) group = GetComponent<CanvasGroup>();
+            if (group != null) group.alpha = 1f;
+            elapsed = 0f;
+            enabled = true;
+        }
+
         private void Update()
         {
             elapsed += Time.deltaTime;
