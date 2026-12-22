@@ -366,7 +366,7 @@ namespace Lootopia
             rb.linearVelocity = knockback;
 
             UpdateHealthBar();
-            GameStateManager.Instance?.Sfx?.Play(SfxType.EnemyHit);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.EnemyHit, IsBoss ? 0.92f : 0.80f, IsBoss ? 0.84f : 1.0f);
             VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.5f, new Color(1f, 0.95f, 0.6f, 1f), 7, 4f);
             StartCoroutine(HitFlash());
 
@@ -501,6 +501,7 @@ namespace Lootopia
             float elapsed = 0f;
             float d = Mathf.Max(0.25f, duration);
             VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.9f, new Color(1f, 0.45f, 0.22f, 1f), 20, 6.2f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.BossRoar, 0.92f, 0.72f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.35f);
 
             while (elapsed < d && !IsDead)
@@ -691,6 +692,7 @@ namespace Lootopia
             }
 
             IsTelegraphing = false;
+            GameStateManager.Instance?.Sfx?.Play(SfxType.SlimeAttack, 0.85f);
             if (rb != null && !IsDead) rb.linearVelocity = new Vector2(dirX * 4.2f, 2.2f);
             DealMeleeBoxHit(dirX, 0.75f, new Vector2(1.55f, 0.90f), 0.45f, 5.2f);
 
@@ -727,6 +729,7 @@ namespace Lootopia
 
             IsTelegraphing = false;
             if (sr != null && !IsDead) sr.color = Color.white;
+            GameStateManager.Instance?.Sfx?.Play(SfxType.GoblinAttack, 0.88f);
             if (rb != null && !IsDead) rb.linearVelocity = new Vector2(dirX * 7.2f, 1.8f);
             DealMeleeBoxHit(dirX, 1.05f, new Vector2(1.90f, 1.25f), 0.62f, 6.8f);
 
@@ -763,6 +766,7 @@ namespace Lootopia
 
             IsTelegraphing = false;
             if (sr != null && !IsDead) sr.color = Color.white;
+            GameStateManager.Instance?.Sfx?.Play(SfxType.FireballLaunch, 0.78f, 1.12f);
             SpawnProjectile(dirX, new Vector3(dirX * 0.75f, 0.58f, 0f), 7.2f, EffectiveAttackDamage, false, 0.34f);
 
             yield return new WaitForSeconds(0.32f);
@@ -920,7 +924,7 @@ namespace Lootopia
             {
                 SpawnProjectile(dirX, new Vector3(dirX * 1.35f, 1.15f, 0f), 8.6f, EffectiveAttackDamage, true, 0.50f);
             }
-            GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.80f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.FireballLaunch, 0.96f, 0.82f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.16f);
             LootopiaInputManager.Instance?.TriggerVibration(0.25f, 0.20f, 0.15f);
 
@@ -1024,7 +1028,7 @@ namespace Lootopia
             SpawnSlamShockwave(impactWorld, slamWidth);
             VfxFactory.SpawnBurst(impactWorld, new Color(1f, 0.58f, 0.30f, 1f), 26, 7.2f);
             VfxFactory.SpawnBurst(impactWorld, new Color(0.86f, 0.78f, 0.70f, 1f), 14, 4.8f);
-            GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.95f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.BossHeavySlam, 0.98f, 0.76f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.22f, 0.24f);
             LootopiaInputManager.Instance?.TriggerVibration(0.44f, 0.28f, 0.22f);
 

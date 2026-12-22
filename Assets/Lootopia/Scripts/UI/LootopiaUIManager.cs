@@ -205,9 +205,14 @@ namespace Lootopia
         private readonly Image[] eduTabImages = new Image[4];
         private readonly TextMeshProUGUI[] eduTabTexts = new TextMeshProUGUI[4];
 
-        // Settings elements (Language + Audio)
+        // Settings elements (Language + Master/SFX/BGM Audio)
         private Slider volumeSlider;
         private TextMeshProUGUI volumeLabel;
+        private Slider sfxVolumeSlider;
+        private TextMeshProUGUI sfxVolumeLabel;
+        private Slider bgmVolumeSlider;
+        private TextMeshProUGUI bgmVolumeLabel;
+        private UIPanelType lastOpenedPanel = UIPanelType.None;
         private TextMeshProUGUI sfxToggleText;
         private Image sfxToggleImage;
         private Image langIdBtnImage;
@@ -723,6 +728,18 @@ namespace Lootopia
         private void HandlePanelChanged(UIPanelType active)
         {
             bool any = active != UIPanelType.None;
+            if (active != lastOpenedPanel)
+            {
+                if (lastOpenedPanel == UIPanelType.None && any && active != UIPanelType.Victory && active != UIPanelType.GameOver)
+                {
+                    gsm?.Sfx?.Play(SfxType.PanelOpen, 0.45f);
+                }
+                else if (lastOpenedPanel != UIPanelType.None && !any)
+                {
+                    gsm?.Sfx?.Play(SfxType.PanelClose, 0.40f);
+                }
+                lastOpenedPanel = active;
+            }
             if (backgroundBlur != null)
             {
                 backgroundBlur.SetBlurActive(any);
@@ -1176,6 +1193,14 @@ namespace Lootopia
             if (volumeLabel != null && gsm.Sfx != null)
             {
                 volumeLabel.text = LootopiaLocalization.Format("settings_volume", Mathf.RoundToInt(gsm.Sfx.MasterVolume * 100f));
+            }
+            if (sfxVolumeLabel != null && gsm.Sfx != null)
+            {
+                sfxVolumeLabel.text = $"SFX Volume: {Mathf.RoundToInt(gsm.Sfx.SfxVolume * 100f)}%";
+            }
+            if (bgmVolumeLabel != null && gsm.Sfx != null)
+            {
+                bgmVolumeLabel.text = $"BGM Volume: {Mathf.RoundToInt(gsm.Sfx.BgmVolume * 100f)}%";
             }
             if (sfxToggleText != null && gsm.Sfx != null)
             {
@@ -2477,72 +2502,20 @@ namespace Lootopia
             BindLoc(langEnBtnText, "settings_lang_en");
 
             var audioCard = CreateSlicedPanel(settingsGeneralContainer.transform, "AudioCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -404f), new Vector2(-28f, -282f),
-                FallbackSprite(cardPeach, panelPeach));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -490f), new Vector2(-28f, -276f),
+                LootopiaUIDesignSystem.CardPinkFrame);
 
-            volumeLabel = CreateTmpText(audioCard.transform, "VolLabel", "Master Volume: 70%", LootopiaTextStyle.Subheading, 22f, InkDark, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(20f, -52f), new Vector2(-20f, -12f));
+            volumeSlider = BuildRetroAudioSlider(audioCard.transform, "MasterVol", "Master Volume: 75%", -10f,
+                gsm != null && gsm.Sfx != null ? gsm.Sfx.MasterVolume : 0.75f,
+                out volumeLabel, v => { gsm?.Sfx?.SetMasterVolume(v); RefreshAllUI(); });
 
-            var sliderGo = new GameObject("VolumeSlider");
-            sliderGo.transform.SetParent(audioCard.transform, false);
-            var srt = sliderGo.AddComponent<RectTransform>();
-            srt.anchorMin = new Vector2(0f, 0f);
-            srt.anchorMax = new Vector2(1f, 0f);
-            srt.offsetMin = new Vector2(22f, 22f);
-            srt.offsetMax = new Vector2(-22f, 54f);
-            var sBg = sliderGo.AddComponent<Image>();
-            sBg.sprite = FallbackSprite(panelNavy, panelSprite);
-            sBg.type = Image.Type.Sliced;
-            sBg.color = Color.white;
+            sfxVolumeSlider = BuildRetroAudioSlider(audioCard.transform, "SfxVol", "SFX Volume: 85%", -76f,
+                gsm != null && gsm.Sfx != null ? gsm.Sfx.SfxVolume : 0.85f,
+                out sfxVolumeLabel, v => { gsm?.Sfx?.SetSfxVolume(v); RefreshAllUI(); });
 
-            var fillArea = new GameObject("FillArea");
-            fillArea.transform.SetParent(sliderGo.transform, false);
-            var fart = fillArea.AddComponent<RectTransform>();
-            fart.anchorMin = Vector2.zero;
-            fart.anchorMax = Vector2.one;
-            fart.offsetMin = new Vector2(6f, 6f);
-            fart.offsetMax = new Vector2(-6f, -6f);
-
-            var fillGo = new GameObject("Fill");
-            fillGo.transform.SetParent(fillArea.transform, false);
-            var flrt = fillGo.AddComponent<RectTransform>();
-            flrt.anchorMin = Vector2.zero;
-            flrt.anchorMax = Vector2.one;
-            flrt.sizeDelta = Vector2.zero;
-            var flImg = fillGo.AddComponent<Image>();
-            flImg.sprite = FallbackSprite(panelMint, panelSprite);
-            flImg.type = Image.Type.Sliced;
-            flImg.color = Color.white;
-
-            var handleArea = new GameObject("HandleSlideArea");
-            handleArea.transform.SetParent(sliderGo.transform, false);
-            var hart = handleArea.AddComponent<RectTransform>();
-            hart.anchorMin = Vector2.zero;
-            hart.anchorMax = Vector2.one;
-            hart.offsetMin = new Vector2(14f, 0f);
-            hart.offsetMax = new Vector2(-14f, 0f);
-
-            var handleGo = new GameObject("Handle");
-            handleGo.transform.SetParent(handleArea.transform, false);
-            var hrt = handleGo.AddComponent<RectTransform>();
-            hrt.sizeDelta = new Vector2(30f, 42f);
-            var hImg = handleGo.AddComponent<Image>();
-            hImg.sprite = FallbackSprite(panelGold, panelCream);
-            hImg.type = Image.Type.Sliced;
-            hImg.color = Color.white;
-
-            volumeSlider = sliderGo.AddComponent<Slider>();
-            volumeSlider.minValue = 0f;
-            volumeSlider.maxValue = 1f;
-            volumeSlider.fillRect = flrt;
-            volumeSlider.handleRect = hrt;
-            volumeSlider.targetGraphic = hImg;
-            volumeSlider.value = gsm != null && gsm.Sfx != null ? gsm.Sfx.MasterVolume : 0.7f;
-            volumeSlider.onValueChanged.AddListener(v =>
-            {
-                gsm?.Sfx?.SetMasterVolume(v);
-                RefreshAllUI();
-            });
+            bgmVolumeSlider = BuildRetroAudioSlider(audioCard.transform, "BgmVol", "BGM Volume: 65%", -142f,
+                gsm != null && gsm.Sfx != null ? gsm.Sfx.BgmVolume : 0.65f,
+                out bgmVolumeLabel, v => { gsm?.Sfx?.SetBgmVolume(v); RefreshAllUI(); });
 
             var sfxBtn = CreatePocketButton(settingsGeneralContainer.transform, "SfxToggleBtn", "Efek Suara (SFX): AKTIF", 21f, panelMint, InkDark,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -488f), new Vector2(240f, -424f), () =>
@@ -3045,6 +3018,64 @@ namespace Lootopia
             CreateTmpText(go.transform, "Text", label, LootopiaTextStyle.Button, fontSize, textColor, TextAlignmentOptions.Center,
                 Vector2.zero, Vector2.one, new Vector2(leftPad, 3f), new Vector2(-10f, -3f));
             return btn;
+        }
+
+        private Slider BuildRetroAudioSlider(Transform parent, string name, string initialLabel, float topY, float initialVal, out TextMeshProUGUI labelOut, UnityEngine.Events.UnityAction<float> onChanged)
+        {
+            labelOut = CreateTmpText(parent, $"{name}Label", initialLabel, LootopiaTextStyle.Button, 18f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.MidlineLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, topY - 26f), new Vector2(-18f, topY));
+
+            var sliderGo = new GameObject($"{name}Slider");
+            sliderGo.transform.SetParent(parent, false);
+            var srt = sliderGo.AddComponent<RectTransform>();
+            srt.anchorMin = new Vector2(0f, 1f);
+            srt.anchorMax = new Vector2(1f, 1f);
+            srt.offsetMin = new Vector2(18f, topY - 56f);
+            srt.offsetMax = new Vector2(-18f, topY - 30f);
+            var sBg = sliderGo.AddComponent<Image>();
+            sBg.sprite = LootopiaUIDesignSystem.NavyPill;
+            sBg.type = Image.Type.Sliced;
+            sBg.color = Color.white;
+
+            var fillArea = new GameObject("FillArea");
+            fillArea.transform.SetParent(sliderGo.transform, false);
+            var fart = fillArea.AddComponent<RectTransform>();
+            fart.anchorMin = Vector2.zero; fart.anchorMax = Vector2.one;
+            fart.offsetMin = new Vector2(5f, 5f); fart.offsetMax = new Vector2(-5f, -5f);
+
+            var fillGo = new GameObject("Fill");
+            fillGo.transform.SetParent(fillArea.transform, false);
+            var flrt = fillGo.AddComponent<RectTransform>();
+            flrt.anchorMin = Vector2.zero; flrt.anchorMax = Vector2.one; flrt.sizeDelta = Vector2.zero;
+            var flImg = fillGo.AddComponent<Image>();
+            flImg.sprite = LootopiaUIDesignSystem.HeaderPink;
+            flImg.type = Image.Type.Sliced;
+            flImg.color = Color.white;
+
+            var handleArea = new GameObject("HandleSlideArea");
+            handleArea.transform.SetParent(sliderGo.transform, false);
+            var hart = handleArea.AddComponent<RectTransform>();
+            hart.anchorMin = Vector2.zero; hart.anchorMax = Vector2.one;
+            hart.offsetMin = new Vector2(12f, 0f); hart.offsetMax = new Vector2(-12f, 0f);
+
+            var handleGo = new GameObject("Handle");
+            handleGo.transform.SetParent(handleArea.transform, false);
+            var hrt = handleGo.AddComponent<RectTransform>();
+            hrt.sizeDelta = new Vector2(24f, 32f);
+            var hImg = handleGo.AddComponent<Image>();
+            hImg.sprite = LootopiaUIDesignSystem.WindowCream;
+            hImg.type = Image.Type.Sliced;
+            hImg.color = Color.white;
+
+            var sl = sliderGo.AddComponent<Slider>();
+            sl.minValue = 0f;
+            sl.maxValue = 1f;
+            sl.fillRect = flrt;
+            sl.handleRect = hrt;
+            sl.targetGraphic = hImg;
+            sl.value = initialVal;
+            sl.onValueChanged.AddListener(onChanged);
+            return sl;
         }
 
         private static void ApplyButtonColorBlock(Button btn)

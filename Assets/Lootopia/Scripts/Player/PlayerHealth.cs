@@ -69,6 +69,7 @@ namespace Lootopia
             if (CurrentHp <= 0)
             {
                 IsDead = true;
+                gsm?.Sfx?.Play(SfxType.PlayerDeath, 0.92f);
                 invulnTimer = 0f;
                 controller?.SetSkillMovementLock(false);
                 controller?.CancelDash(false);

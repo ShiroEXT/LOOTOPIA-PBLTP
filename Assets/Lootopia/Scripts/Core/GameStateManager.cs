@@ -215,7 +215,7 @@ namespace Lootopia
             }
 
             SetGameState(GameState.Victory);
-            Sfx?.Play(SfxType.CryptoTrade, 1f);
+            Sfx?.Play(SfxType.Victory, 0.95f);
             UIState?.OpenPanel(UIPanelType.Victory);
             SubmitRunToLeaderboard(RunOutcomeType.Victory);
         }
@@ -274,7 +274,7 @@ namespace Lootopia
             }
 
             SetGameState(GameState.GameOver);
-            Sfx?.Play(SfxType.Error, 1f);
+            Sfx?.Play(SfxType.GameOver, 0.95f);
             UIState?.OpenPanel(UIPanelType.GameOver);
             SubmitRunToLeaderboard(RunOutcomeType.GameOver);
         }
@@ -714,7 +714,7 @@ namespace Lootopia
                 LootopiaLocalization.Get("boss_intro_title"),
                 LootopiaLocalization.Get("boss_intro_sub"),
                 true);
-            Sfx?.Play(SfxType.PowerStrike, 0.9f);
+            Sfx?.Play(SfxType.BossRoar, 0.95f, 0.75f);
             if (primaryBoss != null)
             {
                 yield return StartCoroutine(primaryBoss.PlayBossIntroPose(1.35f));
