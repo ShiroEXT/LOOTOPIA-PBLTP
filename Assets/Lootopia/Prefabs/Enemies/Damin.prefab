@@ -84,7 +84,7 @@ SpriteRenderer:
   m_SortingLayer: 4
   m_SortingOrder: 4
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: 6d83677bbc8639f45b085968c8ddf2af, type: 3}
+  m_Sprite: {fileID: -1012385324146012053, guid: f56c8709420bb514e8092274792545e4, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -155,17 +155,17 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 0.52}
+  m_Offset: {x: 0, y: 0.55}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0}
-    oldSize: {x: 1, y: 1.125}
+    oldSize: {x: 1.3333334, y: 1.1666666}
     newSize: {x: 1, y: 1.125}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 0.76, y: 0.88}
+  m_Size: {x: 0.95, y: 0.95}
   m_EdgeRadius: 0
 --- !u!114 &4171250722242449175
 MonoBehaviour:
@@ -187,9 +187,57 @@ MonoBehaviour:
   detectRange: 7.5
   isFlying: 1
   respawnDelay: 25
+  maxRespawns: -1
+  bossMinAttackCooldown: 1.5
+  bossMaxAttackCooldown: 2
+  bossFlameRange: 6.2
+  bossSlamRange: 7.6
   dropItem: 1
   dropQuantity: 1
   animFrames:
-  - {fileID: 21300000, guid: 6d83677bbc8639f45b085968c8ddf2af, type: 3}
-  - {fileID: 21300000, guid: c8eeeef03c350d34a98b464ff94ff02e, type: 3}
+  - {fileID: -1012385324146012053, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: 1321441646608605129, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: 6045605160176161303, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: -6373320938676972485, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: 5632380501911892642, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  idleFrames:
+  - {fileID: -1012385324146012053, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: 1321441646608605129, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: 6045605160176161303, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: -6373320938676972485, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  - {fileID: 5632380501911892642, guid: f56c8709420bb514e8092274792545e4, type: 3}
+  moveFrames:
+  - {fileID: -315298409232633387, guid: 884667eb0638f694abe59348c97ffa59, type: 3}
+  - {fileID: 629764609313546063, guid: 884667eb0638f694abe59348c97ffa59, type: 3}
+  - {fileID: -7125789187448201880, guid: 884667eb0638f694abe59348c97ffa59, type: 3}
+  - {fileID: 4745523356111163404, guid: 884667eb0638f694abe59348c97ffa59, type: 3}
+  attackFrames:
+  - {fileID: -1135978490081594575, guid: e4593bce8534a6046a17025e3b21800b, type: 3}
+  - {fileID: -385891061347740189, guid: e4593bce8534a6046a17025e3b21800b, type: 3}
+  - {fileID: -4715497831917223040, guid: e4593bce8534a6046a17025e3b21800b, type: 3}
+  - {fileID: -4136484039484459984, guid: e4593bce8534a6046a17025e3b21800b, type: 3}
+  hurtFrames:
+  - {fileID: -7688867628734035977, guid: 1a43d65e752ff014d91937f08be38dbb, type: 3}
+  - {fileID: 542274365150620308, guid: 1a43d65e752ff014d91937f08be38dbb, type: 3}
+  - {fileID: -5757190106594073616, guid: 1a43d65e752ff014d91937f08be38dbb, type: 3}
+  - {fileID: -4814278952444394041, guid: 1a43d65e752ff014d91937f08be38dbb, type: 3}
+  deathFrames:
+  - {fileID: 5303196404875556880, guid: bcdb9ea05fdc8ef4b909b8e236f8740b, type: 3}
+  - {fileID: 5111543166841785753, guid: bcdb9ea05fdc8ef4b909b8e236f8740b, type: 3}
+  - {fileID: 4051510928655255560, guid: bcdb9ea05fdc8ef4b909b8e236f8740b, type: 3}
+  - {fileID: -3828215163317938851, guid: bcdb9ea05fdc8ef4b909b8e236f8740b, type: 3}
+  - {fileID: 6110101063646117830, guid: bcdb9ea05fdc8ef4b909b8e236f8740b, type: 3}
+  - {fileID: -720735061063714772, guid: bcdb9ea05fdc8ef4b909b8e236f8740b, type: 3}
+  projectileFrames:
+  - {fileID: -7615923771709096278, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
+  - {fileID: -611853882512152024, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
+  - {fileID: 7518500803441744290, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
+  - {fileID: 1291738976278269717, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
+  - {fileID: 3538930583805404644, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
+  - {fileID: 617552209940697257, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
+  idleFps: 6
+  moveFps: 9
+  attackFps: 12
+  hurtFps: 12
+  deathFps: 11
   dropSprite: {fileID: 21300000, guid: ea4cfa390c8bc2f489ab374a9deaa336, type: 3}

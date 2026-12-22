@@ -35,7 +35,21 @@ namespace Lootopia
         [SerializeField] private ItemId dropItem = ItemId.SlimeGel;
         [SerializeField] private int dropQuantity = 1;
         [SerializeField] private Sprite[] animFrames;
+        [SerializeField] private Sprite[] idleFrames;
+        [SerializeField] private Sprite[] moveFrames;
+        [SerializeField] private Sprite[] attackFrames;
+        [SerializeField] private Sprite[] hurtFrames;
+        [SerializeField] private Sprite[] deathFrames;
+        [SerializeField] private Sprite[] projectileFrames;
+        [SerializeField] private float idleFps = 6f;
+        [SerializeField] private float moveFps = 9f;
+        [SerializeField] private float attackFps = 12f;
+        [SerializeField] private float hurtFps = 12f;
+        [SerializeField] private float deathFps = 11f;
         [SerializeField] private Sprite dropSprite;
+
+        public bool HasNewAnimationSet => (idleFrames != null && idleFrames.Length > 0) || (attackFrames != null && attackFrames.Length > 0);
+        public bool HasProjectileArt => projectileFrames != null && projectileFrames.Length > 0;
 
         public EnemyType Type => enemyType;
         public bool IsBoss => enemyType == EnemyType.Dragon;
@@ -81,6 +95,9 @@ namespace Lootopia
         private float specialAttackTimer = 2.8f;
         private int sameBossAttackStreak;
         private bool isSpecialActionRunning;
+        private bool isAttackAnimActive;
+        private float attackAnimTimer;
+        private float hurtAnimTimer;
         private Coroutine specialActionRoutine;
         private GameObject bossTelegraphZone;
         private SpriteRenderer bossTelegraphSr;
@@ -122,6 +139,8 @@ namespace Lootopia
             LootopiaLocalization.OnLanguageChanged -= HandleLanguageChanged;
             isSpecialActionRunning = false;
             IsTelegraphing = false;
+            isAttackAnimActive = false;
+            hurtAnimTimer = 0f;
             isIntroPlaying = false;
             specialActionRoutine = null;
             if (initialScale != Vector3.zero) transform.localScale = initialScale;
@@ -138,11 +157,38 @@ namespace Lootopia
         {
             if (IsDead) return;
 
-            if (animFrames != null && animFrames.Length > 0 && sr != null)
+            if (hurtAnimTimer > 0f)
             {
-                animTimer += Time.deltaTime;
-                int idx = Mathf.FloorToInt(animTimer * 4f) % animFrames.Length;
-                if (animFrames[idx] != null) sr.sprite = animFrames[idx];
+                hurtAnimTimer = Mathf.Max(0f, hurtAnimTimer - Time.deltaTime);
+            }
+
+            if (sr != null)
+            {
+                if (hurtAnimTimer > 0f && hurtFrames != null && hurtFrames.Length > 0)
+                {
+                    int idx = Mathf.FloorToInt((0.30f - hurtAnimTimer) * Mathf.Max(1f, hurtFps)) % hurtFrames.Length;
+                    if (hurtFrames[idx] != null) sr.sprite = hurtFrames[idx];
+                }
+                else if (isAttackAnimActive && attackFrames != null && attackFrames.Length > 0)
+                {
+                    attackAnimTimer += Time.deltaTime;
+                    int idx = Mathf.Clamp(Mathf.FloorToInt(attackAnimTimer * Mathf.Max(1f, attackFps)), 0, attackFrames.Length - 1);
+                    if (attackFrames[idx] != null) sr.sprite = attackFrames[idx];
+                }
+                else
+                {
+                    bool moving = rb != null && (Mathf.Abs(rb.linearVelocity.x) > 0.12f || isFlying);
+                    Sprite[] loop = (moving && moveFrames != null && moveFrames.Length > 0)
+                        ? moveFrames
+                        : ((idleFrames != null && idleFrames.Length > 0) ? idleFrames : animFrames);
+                    float fps = (moving && moveFrames != null && moveFrames.Length > 0) ? moveFps : idleFps;
+                    if (loop != null && loop.Length > 0)
+                    {
+                        animTimer += Time.deltaTime;
+                        int idx = Mathf.FloorToInt(animTimer * Mathf.Max(1f, fps)) % loop.Length;
+                        if (loop[idx] != null) sr.sprite = loop[idx];
+                    }
+                }
             }
 
             if (playerTransform == null)
@@ -183,15 +229,29 @@ namespace Lootopia
             bool chasing = false;
             float dirX = patrolDir;
 
-            if (playerTransform != null && enemyType != EnemyType.Slime)
+            if (playerTransform != null)
             {
                 float dist = Vector2.Distance(transform.position, playerTransform.position);
-                if (dist <= detectRange)
+                if (enemyType == EnemyType.Slime)
+                {
+                    if (dist <= 1.75f)
+                    {
+                        dirX = playerTransform.position.x >= transform.position.x ? 1f : -1f;
+                        specialAttackTimer -= Time.fixedDeltaTime;
+                        if (specialAttackTimer <= 0f)
+                        {
+                            specialAttackTimer = 2.4f;
+                            StartSpecialRoutine(SlimeBiteAttackRoutine(dirX));
+                            return;
+                        }
+                    }
+                }
+                else if (dist <= detectRange)
                 {
                     chasing = true;
                     dirX = playerTransform.position.x >= transform.position.x ? 1f : -1f;
 
-                    // Faster, varied telegraphed attacks for Boss Dragon + existing attacks for Damin & Goblin
+                    // Faster, varied telegraphed attacks for Boss Dragon + redesigned Damin Fireball & Goblin Slash
                     specialAttackTimer -= Time.fixedDeltaTime;
                     if (specialAttackTimer <= 0f)
                     {
@@ -209,16 +269,16 @@ namespace Lootopia
                             }
                             return;
                         }
-                        else if (enemyType == EnemyType.Goblin && dist <= 3.1f)
+                        else if (enemyType == EnemyType.Goblin && dist <= 2.6f)
                         {
-                            specialAttackTimer = 3.2f;
-                            StartSpecialRoutine(EnemyLungeTelegraphRoutine(dirX, 0.32f, 8.2f, new Color(1f, 0.50f, 0.50f, 1f)));
+                            specialAttackTimer = 2.6f;
+                            StartSpecialRoutine(GoblinSlashAttackRoutine(dirX));
                             return;
                         }
-                        else if (enemyType == EnemyType.Damin && dist <= 4.6f)
+                        else if (enemyType == EnemyType.Damin && dist <= 6.2f)
                         {
-                            specialAttackTimer = 3.5f;
-                            StartSpecialRoutine(EnemyLungeTelegraphRoutine(dirX, 0.35f, 7.6f, new Color(0.84f, 0.45f, 1f, 1f)));
+                            specialAttackTimer = 3.2f;
+                            StartSpecialRoutine(DaminFireballAttackRoutine(dirX));
                             return;
                         }
                     }
@@ -290,6 +350,7 @@ namespace Lootopia
 
             CurrentHp = Mathf.Clamp(CurrentHp - amount, 0, maxHp);
             knockbackTimer = 0.22f;
+            hurtAnimTimer = 0.30f;
             rb.linearVelocity = knockback;
 
             UpdateHealthBar();
@@ -341,24 +402,37 @@ namespace Lootopia
 
         private IEnumerator DeathAndRespawnRoutine()
         {
-            // Short death animation (squash + crimson fade out)
+            isAttackAnimActive = false;
             if (sr != null)
             {
-                float elapsed = 0f;
-                const float deathDuration = 0.28f;
-                while (elapsed < deathDuration)
+                if (deathFrames != null && deathFrames.Length > 0)
                 {
-                    elapsed += Time.deltaTime;
-                    float t = Mathf.Clamp01(elapsed / deathDuration);
-                    sr.color = new Color(1f, 0.45f * (1f - t), 0.45f * (1f - t), 1f - t);
-                    transform.localScale = new Vector3(
-                        initialScale.x * (1f + 0.2f * t),
-                        initialScale.y * Mathf.Max(0.15f, 1f - 0.7f * t),
-                        initialScale.z);
-                    yield return null;
+                    float frameDur = 1f / Mathf.Max(4f, deathFps);
+                    for (int i = 0; i < deathFrames.Length; i++)
+                    {
+                        if (deathFrames[i] != null) sr.sprite = deathFrames[i];
+                        yield return new WaitForSeconds(frameDur);
+                    }
+                    sr.enabled = false;
                 }
-                sr.enabled = false;
-                transform.localScale = initialScale;
+                else
+                {
+                    float elapsed = 0f;
+                    const float deathDuration = 0.28f;
+                    while (elapsed < deathDuration)
+                    {
+                        elapsed += Time.deltaTime;
+                        float t = Mathf.Clamp01(elapsed / deathDuration);
+                        sr.color = new Color(1f, 0.45f * (1f - t), 0.45f * (1f - t), 1f - t);
+                        transform.localScale = new Vector3(
+                            initialScale.x * (1f + 0.2f * t),
+                            initialScale.y * Mathf.Max(0.15f, 1f - 0.7f * t),
+                            initialScale.z);
+                        yield return null;
+                    }
+                    sr.enabled = false;
+                    transform.localScale = initialScale;
+                }
             }
 
             // Anti-exploit farming caps: Boss Dragons NEVER respawn per run; regular monsters respawn up to EffectiveMaxRespawns times
@@ -379,6 +453,8 @@ namespace Lootopia
                 HideBossTelegraph();
                 isSpecialActionRunning = false;
                 IsTelegraphing = false;
+                isAttackAnimActive = false;
+                hurtAnimTimer = 0f;
                 if (rb != null) rb.linearVelocity = Vector2.zero;
                 if (sr != null) sr.flipX = true; // face Julian entering from the left
                 BossHealthBarVisible = false;
@@ -388,6 +464,7 @@ namespace Lootopia
                 isIntroPlaying = false;
                 isSpecialActionRunning = false;
                 IsTelegraphing = false;
+                isAttackAnimActive = false;
                 BossHealthBarVisible = true;
                 specialAttackTimer = 0.85f;
                 if (playerTransform == null)
@@ -441,6 +518,8 @@ namespace Lootopia
             HideBossTelegraph();
             isSpecialActionRunning = false;
             IsTelegraphing = false;
+            isAttackAnimActive = false;
+            hurtAnimTimer = 0f;
             isIntroPlaying = false;
             respawnsUsed = 0;
             specialActionRoutine = null;
@@ -504,7 +583,7 @@ namespace Lootopia
         {
             var root = new GameObject("HpBar");
             root.transform.SetParent(transform, false);
-            root.transform.localPosition = new Vector3(0f, IsBoss ? 1.65f : (isFlying ? 1.35f : 1.25f), 0f);
+            root.transform.localPosition = new Vector3(0f, IsBoss ? 2.75f : (isFlying ? 1.40f : 1.35f), 0f);
             hpBarRoot = root.transform;
 
             float bgWidth = IsBoss ? 1.85f : 1.1f;
@@ -576,6 +655,134 @@ namespace Lootopia
         {
             if (specialActionRoutine != null) StopCoroutine(specialActionRoutine);
             specialActionRoutine = StartCoroutine(routine);
+        }
+
+        private IEnumerator SlimeBiteAttackRoutine(float dirX)
+        {
+            isSpecialActionRunning = true;
+            IsTelegraphing = true;
+            isAttackAnimActive = true;
+            attackAnimTimer = 0f;
+            if (sr != null) sr.flipX = dirX < 0f;
+
+            float t = 0f;
+            while (t < 0.22f)
+            {
+                if (IsDead || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+                {
+                    isAttackAnimActive = false; isSpecialActionRunning = false; IsTelegraphing = false; specialActionRoutine = null;
+                    yield break;
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+
+            IsTelegraphing = false;
+            if (rb != null && !IsDead) rb.linearVelocity = new Vector2(dirX * 4.2f, 2.2f);
+            DealMeleeBoxHit(dirX, 0.75f, new Vector2(1.55f, 0.90f), 0.45f, 5.2f);
+
+            yield return new WaitForSeconds(0.28f);
+            isAttackAnimActive = false;
+            isSpecialActionRunning = false;
+            specialActionRoutine = null;
+        }
+
+        private IEnumerator GoblinSlashAttackRoutine(float dirX)
+        {
+            isSpecialActionRunning = true;
+            IsTelegraphing = true;
+            isAttackAnimActive = true;
+            attackAnimTimer = 0f;
+            if (sr != null)
+            {
+                sr.flipX = dirX < 0f;
+                sr.color = new Color(1f, 0.65f, 0.65f, 1f);
+            }
+
+            float t = 0f;
+            while (t < 0.28f)
+            {
+                if (IsDead || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+                {
+                    if (sr != null && !IsDead) sr.color = Color.white;
+                    isAttackAnimActive = false; isSpecialActionRunning = false; IsTelegraphing = false; specialActionRoutine = null;
+                    yield break;
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+
+            IsTelegraphing = false;
+            if (sr != null && !IsDead) sr.color = Color.white;
+            if (rb != null && !IsDead) rb.linearVelocity = new Vector2(dirX * 7.2f, 1.8f);
+            DealMeleeBoxHit(dirX, 1.05f, new Vector2(1.90f, 1.25f), 0.62f, 6.8f);
+
+            yield return new WaitForSeconds(0.32f);
+            isAttackAnimActive = false;
+            isSpecialActionRunning = false;
+            specialActionRoutine = null;
+        }
+
+        private IEnumerator DaminFireballAttackRoutine(float dirX)
+        {
+            isSpecialActionRunning = true;
+            IsTelegraphing = true;
+            isAttackAnimActive = true;
+            attackAnimTimer = 0f;
+            if (sr != null)
+            {
+                sr.flipX = dirX < 0f;
+                sr.color = new Color(1f, 0.78f, 0.56f, 1f);
+            }
+
+            float t = 0f;
+            while (t < 0.34f)
+            {
+                if (IsDead || (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked))
+                {
+                    if (sr != null && !IsDead) sr.color = Color.white;
+                    isAttackAnimActive = false; isSpecialActionRunning = false; IsTelegraphing = false; specialActionRoutine = null;
+                    yield break;
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+
+            IsTelegraphing = false;
+            if (sr != null && !IsDead) sr.color = Color.white;
+            SpawnProjectile(dirX, new Vector3(dirX * 0.75f, 0.58f, 0f), 7.2f, EffectiveAttackDamage, false, 0.34f);
+
+            yield return new WaitForSeconds(0.32f);
+            isAttackAnimActive = false;
+            isSpecialActionRunning = false;
+            specialActionRoutine = null;
+        }
+
+        private void DealMeleeBoxHit(float dirX, float centerOffsetX, Vector2 boxSize, float centerY, float knockbackX)
+        {
+            if (IsDead || isDormant || isIntroPlaying) return;
+            if (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked) return;
+
+            Vector2 center = (Vector2)transform.position + new Vector2(dirX * centerOffsetX, centerY);
+            var hits = Physics2D.OverlapBoxAll(center, boxSize, 0f);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var ph = hits[i] != null ? hits[i].GetComponent<PlayerHealth>() : null;
+                if (ph != null && !ph.IsDead)
+                {
+                    ph.TakeDamage(EffectiveAttackDamage, new Vector2(dirX * knockbackX, 4.6f), IsBoss);
+                    break;
+                }
+            }
+        }
+
+        private void SpawnProjectile(float dirX, Vector3 localOffset, float speed, int dmg, bool bossAttack, float radius)
+        {
+            if (IsDead || isDormant) return;
+            var go = new GameObject(bossAttack ? "BossFireball" : "DaminFireball");
+            go.transform.position = transform.position + localOffset;
+            var proj = go.AddComponent<EnemyProjectile2D>();
+            proj.Initialize(projectileFrames, dirX, speed, dmg, bossAttack, radius, bossAttack ? 2.8f : 2.2f);
         }
 
         private IEnumerator EnemyLungeTelegraphRoutine(float dirX, float telegraphDuration, float lungeSpeed, Color tint)
@@ -653,6 +860,8 @@ namespace Lootopia
         {
             isSpecialActionRunning = true;
             IsTelegraphing = true;
+            isAttackAnimActive = true;
+            attackAnimTimer = 0f;
             FlameAoECount++;
             if (sr != null) sr.flipX = dirX < 0f;
 
@@ -691,9 +900,13 @@ namespace Lootopia
             if (sr != null && !IsDead) sr.color = Color.white;
             transform.localScale = new Vector3(baseScale.x * 1.14f, baseScale.y * 0.90f, baseScale.z);
 
-            // 2. Active attack burst (single hit per activation) + shake
-            Vector3 burstWorld = transform.position + new Vector3(aoeCenterOffsetX, 0.65f, 0f);
+            // 2. Active attack burst (single hit per activation) + Boss Fireball projectile + shake
+            Vector3 burstWorld = transform.position + new Vector3(aoeCenterOffsetX, 0.85f, 0f);
             VfxFactory.SpawnBurst(burstWorld, new Color(1f, 0.44f, 0.20f, 1f), 22, 6.4f);
+            if (projectileFrames != null && projectileFrames.Length > 0)
+            {
+                SpawnProjectile(dirX, new Vector3(dirX * 1.35f, 1.15f, 0f), 8.6f, EffectiveAttackDamage, true, 0.50f);
+            }
             GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.80f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.16f);
             LootopiaInputManager.Instance?.TriggerVibration(0.25f, 0.20f, 0.15f);
@@ -723,6 +936,7 @@ namespace Lootopia
                 yield return null;
             }
             if (!IsDead) transform.localScale = baseScale;
+            isAttackAnimActive = false;
             isSpecialActionRunning = false;
             specialActionRoutine = null;
         }
@@ -731,6 +945,8 @@ namespace Lootopia
         {
             isSpecialActionRunning = true;
             IsTelegraphing = true;
+            isAttackAnimActive = true;
+            attackAnimTimer = 0f;
             HeavySlamCount++;
             if (sr != null) sr.flipX = dirX < 0f;
 
@@ -826,6 +1042,7 @@ namespace Lootopia
                 yield return null;
             }
             if (!IsDead) transform.localScale = baseScale;
+            isAttackAnimActive = false;
             isSpecialActionRunning = false;
             specialActionRoutine = null;
         }
@@ -835,6 +1052,7 @@ namespace Lootopia
             HideBossTelegraph();
             if (sr != null && !IsDead) sr.color = Color.white;
             if (!IsDead) transform.localScale = baseScale;
+            isAttackAnimActive = false;
             isSpecialActionRunning = false;
             IsTelegraphing = false;
             specialActionRoutine = null;
@@ -877,6 +1095,33 @@ namespace Lootopia
             tex.Apply();
             s_cachedSolidSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
             return s_cachedSolidSprite;
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            float dirX = (sr != null && sr.flipX) ? -1f : 1f;
+            Gizmos.color = new Color(1f, 0.78f, 0.2f, 0.45f);
+            Gizmos.DrawWireSphere(transform.position + Vector3.up * 0.6f, detectRange);
+
+            Gizmos.color = new Color(1f, 0.25f, 0.25f, 0.85f);
+            if (enemyType == EnemyType.Slime)
+            {
+                Gizmos.DrawWireCube(transform.position + new Vector3(dirX * 0.62f, 0.38f, 0f), new Vector3(1.15f, 0.78f, 0.05f));
+            }
+            else if (enemyType == EnemyType.Goblin)
+            {
+                Gizmos.DrawWireCube(transform.position + new Vector3(dirX * 0.92f, 0.62f, 0f), new Vector3(1.35f, 1.05f, 0.05f));
+            }
+            else if (enemyType == EnemyType.Damin)
+            {
+                Gizmos.DrawWireSphere(transform.position + new Vector3(dirX * 0.65f, 0.58f, 0f), 0.28f);
+            }
+            else if (IsBoss)
+            {
+                Gizmos.DrawWireCube(transform.position + new Vector3(dirX * 2.75f, 0.85f, 0f), new Vector3(4.4f, 1.8f, 0.05f));
+                Gizmos.color = new Color(0.98f, 0.28f, 0.54f, 0.85f);
+                Gizmos.DrawWireCube(transform.position + new Vector3(0f, 0.55f, 0f), new Vector3(6.8f, 1.1f, 0.05f));
+            }
         }
     }
 

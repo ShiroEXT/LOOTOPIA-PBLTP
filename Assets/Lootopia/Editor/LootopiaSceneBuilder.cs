@@ -2123,6 +2123,184 @@ namespace Lootopia.Editor
             return mat;
         }
 
+        [MenuItem("Lootopia/7. Apply New Monster Assets & Hitboxes")]
+        public static void ApplyNewMonsterAssets()
+        {
+            const string monRoot = "Assets/Sprites/Characters/Monsters";
+
+            // 1. Configure Slime PNGs (320x320, char=179x129, botPad=41, PPU=160 -> ~0.81u tall)
+            ConfigurePlayerSpriteFolder($"{monRoot}/Slime/Idle", 160f, new Vector2(0.50f, 41f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Slime/Move", 160f, new Vector2(0.50f, 41f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Slime/Attack", 160f, new Vector2(0.50f, 41f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Slime/Hurt", 160f, new Vector2(0.50f, 41f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Slime/Death", 160f, new Vector2(0.50f, 41f / 320f), 512);
+
+            // 2. Configure Red Dragon Boss PNGs (640x640, char=629x539, botPad=41, PPU=220 -> ~2.45u tall)
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Idle", 220f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Attack", 220f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Hurt", 220f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Death", 220f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Fireball", 180f, new Vector2(0.50f, 0.50f), 512);
+
+            // 3. Configure Damin & Goblin .aseprite importers (PPU & Point filter via SerializedObject)
+            ConfigureAsepriteAsset($"{monRoot}/Damin/damin_idle.aseprite", 24f);
+            ConfigureAsepriteAsset($"{monRoot}/Damin/damin_move.aseprite", 240f);
+            ConfigureAsepriteAsset($"{monRoot}/Damin/damin_attack.aseprite", 24f);
+            ConfigureAsepriteAsset($"{monRoot}/Damin/damin_fireball.aseprite", 240f);
+            ConfigureAsepriteAsset($"{monRoot}/Damin/damin_hurt.aseprite", 24f);
+            ConfigureAsepriteAsset($"{monRoot}/Damin/damin_death.aseprite", 24f);
+
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_idle.aseprite", 20f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_run.aseprite", 20f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_attack.aseprite", 20f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_hurt.aseprite", 20f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_death.aseprite", 20f);
+
+            Sprite[] slimeIdle = LoadIndexedSprites($"{monRoot}/Slime/Idle/slime_idle_", 4);
+            Sprite[] slimeMove = LoadIndexedSprites($"{monRoot}/Slime/Move/slime_move_", 6);
+            Sprite[] slimeAtk = LoadIndexedSprites($"{monRoot}/Slime/Attack/slime_attack_", 5);
+            Sprite[] slimeHurt = LoadIndexedSprites($"{monRoot}/Slime/Hurt/slime_hurt_", 4);
+            Sprite[] slimeDeath = LoadIndexedSprites($"{monRoot}/Slime/Death/slime_death_", 6);
+
+            Sprite[] dragonIdle = LoadIndexedSprites($"{monRoot}/Dragon/Idle/dragon_idle_", 4);
+            Sprite[] dragonAtk = LoadIndexedSprites($"{monRoot}/Dragon/Attack/dragon_attack_", 6);
+            Sprite[] dragonFire = LoadIndexedSprites($"{monRoot}/Dragon/Fireball/dragon_fireball_", 10);
+            Sprite[] dragonHurt = LoadIndexedSprites($"{monRoot}/Dragon/Hurt/dragon_hurt_", 4);
+            Sprite[] dragonDeath = LoadIndexedSprites($"{monRoot}/Dragon/Death/dragon_death_", 6);
+
+            Sprite[] daminIdle = LoadAsepriteSprites($"{monRoot}/Damin/damin_idle.aseprite");
+            Sprite[] daminMove = LoadAsepriteSprites($"{monRoot}/Damin/damin_move.aseprite");
+            Sprite[] daminAtk = LoadAsepriteSprites($"{monRoot}/Damin/damin_attack.aseprite");
+            Sprite[] daminFire = LoadAsepriteSprites($"{monRoot}/Damin/damin_fireball.aseprite");
+            Sprite[] daminHurt = LoadAsepriteSprites($"{monRoot}/Damin/damin_hurt.aseprite");
+            Sprite[] daminDeath = LoadAsepriteSprites($"{monRoot}/Damin/damin_death.aseprite");
+
+            Sprite[] gobIdle = LoadAsepriteSprites($"{monRoot}/Goblin/goblin_idle.aseprite");
+            Sprite[] gobRun = LoadAsepriteSprites($"{monRoot}/Goblin/goblin_run.aseprite");
+            Sprite[] gobAtk = LoadAsepriteSprites($"{monRoot}/Goblin/goblin_attack.aseprite");
+            Sprite[] gobHurt = LoadAsepriteSprites($"{monRoot}/Goblin/goblin_hurt.aseprite");
+            Sprite[] gobDeath = LoadAsepriteSprites($"{monRoot}/Goblin/goblin_death.aseprite");
+
+            // Apply to Enemy Prefabs
+            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Slime.prefab", slimeIdle, slimeMove, slimeAtk, slimeHurt, slimeDeath, null, new Vector2(0.95f, 0.75f), new Vector2(0f, 0.375f));
+            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Damin.prefab", daminIdle, daminMove, daminAtk, daminHurt, daminDeath, daminFire, new Vector2(0.95f, 0.95f), new Vector2(0f, 0.55f));
+            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Goblin.prefab", gobIdle, gobRun, gobAtk, gobHurt, gobDeath, null, new Vector2(0.88f, 1.16f), new Vector2(0f, 0.58f));
+            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Dragon.prefab", dragonIdle, dragonIdle, dragonAtk, dragonHurt, dragonDeath, dragonFire, new Vector2(2.10f, 2.05f), new Vector2(0f, 1.025f));
+
+            // Apply to all Enemy instances in LootopiaCity.unity
+            string prevScene = EditorSceneManager.GetActiveScene().path;
+            EditorSceneManager.OpenScene("Assets/Lootopia/Scenes/LootopiaCity.unity");
+            var enemies = Object.FindObjectsByType<EnemyController2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            int updated = 0;
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                var e = enemies[i];
+                if (e == null) continue;
+                switch (e.Type)
+                {
+                    case EnemyType.Slime:
+                        ApplyMonsterToObject(e.gameObject, slimeIdle, slimeMove, slimeAtk, slimeHurt, slimeDeath, null, new Vector2(0.95f, 0.75f), new Vector2(0f, 0.375f));
+                        updated++;
+                        break;
+                    case EnemyType.Damin:
+                        ApplyMonsterToObject(e.gameObject, daminIdle, daminMove, daminAtk, daminHurt, daminDeath, daminFire, new Vector2(0.95f, 0.95f), new Vector2(0f, 0.55f));
+                        updated++;
+                        break;
+                    case EnemyType.Goblin:
+                        ApplyMonsterToObject(e.gameObject, gobIdle, gobRun, gobAtk, gobHurt, gobDeath, null, new Vector2(0.88f, 1.16f), new Vector2(0f, 0.58f));
+                        updated++;
+                        break;
+                    case EnemyType.Dragon:
+                        ApplyMonsterToObject(e.gameObject, dragonIdle, dragonIdle, dragonAtk, dragonHurt, dragonDeath, dragonFire, new Vector2(2.10f, 2.05f), new Vector2(0f, 1.025f));
+                        updated++;
+                        break;
+                }
+            }
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+
+            if (!string.IsNullOrEmpty(prevScene) && prevScene != "Assets/Lootopia/Scenes/LootopiaCity.unity")
+            {
+                EditorSceneManager.OpenScene(prevScene);
+            }
+
+            Debug.Log($"[LootopiaSceneBuilder] Applied new monster designs to {updated} scene instances + 4 prefabs (Slime={slimeIdle.Length}, Damin={daminIdle.Length}/{daminFire.Length}fb, Goblin={gobIdle.Length}, Dragon={dragonIdle.Length}/{dragonFire.Length}fb).");
+        }
+
+        private static void ConfigureAsepriteAsset(string assetPath, float ppu)
+        {
+            var importer = AssetImporter.GetAtPath(assetPath);
+            if (importer == null) return;
+            var so = new SerializedObject(importer);
+            bool changed = false;
+            var spPpu = so.FindProperty("m_TextureImporterSettings.m_SpritePixelsToUnits");
+            if (spPpu != null && !Mathf.Approximately(spPpu.floatValue, ppu))
+            {
+                spPpu.floatValue = ppu;
+                changed = true;
+            }
+            var spFilter = so.FindProperty("m_TextureImporterSettings.m_TextureSettings.m_FilterMode");
+            if (spFilter != null && spFilter.intValue != (int)FilterMode.Point)
+            {
+                spFilter.intValue = (int)FilterMode.Point;
+                changed = true;
+            }
+            if (changed)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static Sprite[] LoadAsepriteSprites(string assetPath)
+        {
+            var objs = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+            var list = new System.Collections.Generic.List<Sprite>();
+            for (int i = 0; i < objs.Length; i++)
+            {
+                if (objs[i] is Sprite sp) list.Add(sp);
+            }
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            return list.ToArray();
+        }
+
+        private static void ApplyMonsterToPrefab(string prefabPath, Sprite[] idle, Sprite[] move, Sprite[] atk, Sprite[] hurt, Sprite[] death, Sprite[] proj, Vector2 colSize, Vector2 colOffset)
+        {
+            var root = PrefabUtility.LoadPrefabContents(prefabPath);
+            if (root == null) return;
+            ApplyMonsterToObject(root, idle, move, atk, hurt, death, proj, colSize, colOffset);
+            PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+
+        private static void ApplyMonsterToObject(GameObject go, Sprite[] idle, Sprite[] move, Sprite[] atk, Sprite[] hurt, Sprite[] death, Sprite[] proj, Vector2 colSize, Vector2 colOffset)
+        {
+            var sr = go.GetComponent<SpriteRenderer>();
+            if (sr != null && idle != null && idle.Length > 0) sr.sprite = idle[0];
+
+            var col = go.GetComponent<BoxCollider2D>();
+            if (col != null)
+            {
+                col.size = colSize;
+                col.offset = colOffset;
+            }
+
+            var ctrl = go.GetComponent<EnemyController2D>();
+            if (ctrl != null)
+            {
+                var so = new SerializedObject(ctrl);
+                SetSpriteArrayProp(so, "animFrames", idle);
+                SetSpriteArrayProp(so, "idleFrames", idle);
+                SetSpriteArrayProp(so, "moveFrames", move);
+                SetSpriteArrayProp(so, "attackFrames", atk);
+                SetSpriteArrayProp(so, "hurtFrames", hurt);
+                SetSpriteArrayProp(so, "deathFrames", death);
+                SetSpriteArrayProp(so, "projectileFrames", proj);
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(ctrl);
+            }
+        }
+
         [MenuItem("Lootopia/6. Apply New Player Character Sprites")]
         public static void ApplyNewPlayerCharacterSprites()
         {
@@ -2197,21 +2375,24 @@ namespace Lootopia.Editor
                 bool changed = false;
 
                 if (ti.textureType != TextureImporterType.Sprite) { ti.textureType = TextureImporterType.Sprite; changed = true; }
-                if (ti.spriteImportMode != SpriteImportMode.Single) { ti.spriteImportMode = SpriteImportMode.Single; changed = true; }
-                if (ti.filterMode != FilterMode.Point) { ti.filterMode = FilterMode.Point; changed = true; }
+                if (ti.spriteImportMode != SpriteImportMode.Single) { ti.spriteImportMode = SpriteImportMode.Single; settings.spriteMode = (int)SpriteImportMode.Single; changed = true; }
+                if (ti.filterMode != FilterMode.Point) { ti.filterMode = FilterMode.Point; settings.filterMode = FilterMode.Point; changed = true; }
                 if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
-                if (ti.mipmapEnabled) { ti.mipmapEnabled = false; changed = true; }
+                if (ti.mipmapEnabled) { ti.mipmapEnabled = false; settings.mipmapEnabled = false; changed = true; }
                 if (ti.maxTextureSize != maxSize) { ti.maxTextureSize = maxSize; changed = true; }
-                if (!Mathf.Approximately(ti.spritePixelsPerUnit, ppu)) { ti.spritePixelsPerUnit = ppu; changed = true; }
-                if (Vector2.Distance(ti.spritePivot, pivot) > 0.002f)
+                if (!Mathf.Approximately(ti.spritePixelsPerUnit, ppu)) { ti.spritePixelsPerUnit = ppu; settings.spritePixelsPerUnit = ppu; changed = true; }
+                if (settings.spriteAlignment != (int)SpriteAlignment.Custom || Vector2.Distance(settings.spritePivot, pivot) > 0.002f)
                 {
                     settings.spriteAlignment = (int)SpriteAlignment.Custom;
                     settings.spritePivot = pivot;
-                    ti.SetTextureSettings(settings);
                     changed = true;
                 }
 
-                if (changed) ti.SaveAndReimport();
+                if (changed)
+                {
+                    ti.SetTextureSettings(settings);
+                    ti.SaveAndReimport();
+                }
             }
         }
 

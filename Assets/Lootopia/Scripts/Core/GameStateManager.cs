@@ -333,11 +333,16 @@ namespace Lootopia
             Wallet?.Reset(StartingLumen);
             Market?.Reset();
 
-            // Clear dropped loot pickups left in the world
+            // Clear dropped loot pickups & active enemy projectiles left in the world
             var pickups = FindObjectsByType<LootPickup>(FindObjectsSortMode.None);
             for (int i = 0; i < pickups.Length; i++)
             {
                 if (pickups[i] != null) Destroy(pickups[i].gameObject);
+            }
+            var projectiles = FindObjectsByType<EnemyProjectile2D>(FindObjectsSortMode.None);
+            for (int i = 0; i < projectiles.Length; i++)
+            {
+                if (projectiles[i] != null) Destroy(projectiles[i].gameObject);
             }
 
             // Reset all enemies (Bosses return to dormant state until Boss Phase starts)

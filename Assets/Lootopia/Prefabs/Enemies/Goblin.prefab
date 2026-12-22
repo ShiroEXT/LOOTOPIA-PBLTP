@@ -84,7 +84,7 @@ SpriteRenderer:
   m_SortingLayer: 4
   m_SortingOrder: 3
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: bb8796e484c5fee49b3c58ba5e6c71af, type: 3}
+  m_Sprite: {fileID: 1909538481761473519, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -155,17 +155,17 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 0.57}
+  m_Offset: {x: 0, y: 0.58}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0.5, y: 0}
-    oldSize: {x: 1, y: 1.25}
+    pivot: {x: 0.5833334, y: -0.08}
+    oldSize: {x: 1.2, y: 1.25}
     newSize: {x: 1, y: 1.25}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 0.8, y: 1.14}
+  m_Size: {x: 0.88, y: 1.16}
   m_EdgeRadius: 0
 --- !u!114 &7803198092377402606
 MonoBehaviour:
@@ -187,9 +187,53 @@ MonoBehaviour:
   detectRange: 6.8
   isFlying: 0
   respawnDelay: 25
+  maxRespawns: -1
+  bossMinAttackCooldown: 1.5
+  bossMaxAttackCooldown: 2
+  bossFlameRange: 6.2
+  bossSlamRange: 7.6
   dropItem: 2
   dropQuantity: 1
   animFrames:
-  - {fileID: 21300000, guid: bb8796e484c5fee49b3c58ba5e6c71af, type: 3}
-  - {fileID: 21300000, guid: 92d56bd9fd2d498468fbeae6dbd66b3a, type: 3}
+  - {fileID: 1909538481761473519, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  - {fileID: 2276542525207090772, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  - {fileID: -4880483892954715697, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  - {fileID: -2415793581186678857, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  idleFrames:
+  - {fileID: 1909538481761473519, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  - {fileID: 2276542525207090772, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  - {fileID: -4880483892954715697, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  - {fileID: -2415793581186678857, guid: 3b4f2f4784c020f4db452a827c114d5f, type: 3}
+  moveFrames:
+  - {fileID: 7203142568988318676, guid: 68f8946bf06ed0a41b32b17d38c0121d, type: 3}
+  - {fileID: -8072214630492850653, guid: 68f8946bf06ed0a41b32b17d38c0121d, type: 3}
+  - {fileID: 4790257604258385656, guid: 68f8946bf06ed0a41b32b17d38c0121d, type: 3}
+  - {fileID: 2099225024203552929, guid: 68f8946bf06ed0a41b32b17d38c0121d, type: 3}
+  - {fileID: 4280451757028153563, guid: 68f8946bf06ed0a41b32b17d38c0121d, type: 3}
+  - {fileID: 7527447583535825423, guid: 68f8946bf06ed0a41b32b17d38c0121d, type: 3}
+  attackFrames:
+  - {fileID: -7261082518177596707, guid: d22d9a3fd64a11149973bc06af77452f, type: 3}
+  - {fileID: -1481483350486798643, guid: d22d9a3fd64a11149973bc06af77452f, type: 3}
+  - {fileID: 8674684159783990951, guid: d22d9a3fd64a11149973bc06af77452f, type: 3}
+  - {fileID: 6594096731857505344, guid: d22d9a3fd64a11149973bc06af77452f, type: 3}
+  - {fileID: 3636909342297447567, guid: d22d9a3fd64a11149973bc06af77452f, type: 3}
+  - {fileID: 1638164378637150902, guid: d22d9a3fd64a11149973bc06af77452f, type: 3}
+  hurtFrames:
+  - {fileID: -746047566850387888, guid: 7479b41ee46b07344b65955d4f32e4d5, type: 3}
+  - {fileID: -1216870730827251690, guid: 7479b41ee46b07344b65955d4f32e4d5, type: 3}
+  - {fileID: -1989269934477616326, guid: 7479b41ee46b07344b65955d4f32e4d5, type: 3}
+  - {fileID: -7205234656711354642, guid: 7479b41ee46b07344b65955d4f32e4d5, type: 3}
+  deathFrames:
+  - {fileID: 8437872381573642730, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
+  - {fileID: -5175537134173146057, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
+  - {fileID: 7533156323493278333, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
+  - {fileID: 6680299364696574583, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
+  - {fileID: 5525278479941978280, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
+  - {fileID: 3095961235449801264, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
+  projectileFrames: []
+  idleFps: 6
+  moveFps: 9
+  attackFps: 12
+  hurtFps: 12
+  deathFps: 11
   dropSprite: {fileID: 21300000, guid: 8c592ff2ebad8f34dbaaef2eae354fe3, type: 3}
