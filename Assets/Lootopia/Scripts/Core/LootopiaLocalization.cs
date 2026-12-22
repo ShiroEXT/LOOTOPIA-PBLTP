@@ -368,7 +368,26 @@ namespace Lootopia
             { "dlg_close_pad", ("Tutup [{0}]", "Close [{0}]") },
             { "modal_pad_footer", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu") },
             { "modal_pad_footer_sub", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu   •   [{4}/{5}] Sub-Tab", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu   •   [{4}/{5}] Sub-Tab") },
-            { "menu_pad_footer", ("D-Pad / L-Stick: Navigasi   •   [{0}] Pilih   •   [{1}] Kembali", "D-Pad / L-Stick: Navigate   •   [{0}] Confirm   •   [{1}] Back") }
+            { "menu_pad_footer", ("D-Pad / L-Stick: Navigasi   •   [{0}] Pilih   •   [{1}] Kembali", "D-Pad / L-Stick: Navigate   •   [{0}] Confirm   •   [{1}] Back") },
+
+            // Offline Leaderboard & Player Nickname Modal
+            { "lb_title", ("OFFLINE LEADERBOARD", "OFFLINE LEADERBOARD") },
+            { "lb_col_rank", ("Rank", "Rank") },
+            { "lb_col_nick", ("Nickname", "Nickname") },
+            { "lb_col_lumen", ("Final Lumen", "Final Lumen") },
+            { "lb_empty", ("Offline Leaderboard masih kosong.\nSelesaikan satu permainan untuk mencatat skor!", "Offline Leaderboard is empty.\nComplete a run to record your score!") },
+            { "lb_reset_btn", ("RESET LEADERBOARD", "RESET LEADERBOARD") },
+            { "lb_reset_title", ("RESET LEADERBOARD", "RESET LEADERBOARD") },
+            { "lb_reset_body", ("Hapus seluruh data Offline Leaderboard lokal?\nSave data dan pengaturan game tidak akan terhapus.", "Clear all local Offline Leaderboard records?\nGameplay save data and settings will not be affected.") },
+            { "nick_title", ("MASUKKAN NICKNAME", "ENTER NICKNAME") },
+            { "nick_subtitle", ("Nama ini ditampilkan pada Offline Leaderboard berdasarkan Final Lumen Balance.", "This name appears on the Offline Leaderboard based on Final Lumen Balance.") },
+            { "nick_placeholder", ("Ketik nickname (3–16 karakter)...", "Type nickname (3–16 chars)...") },
+            { "nick_start_btn", ("MULAI", "START") },
+            { "nick_err_empty", ("Nickname tidak boleh kosong.", "Nickname cannot be empty.") },
+            { "nick_err_short", ("Nickname minimal 3 karakter.", "Nickname must be at least 3 characters.") },
+            { "nick_err_long", ("Nickname maksimal 16 karakter.", "Nickname must be at most 16 characters.") },
+            { "nick_err_chars", ("Gunakan huruf, angka, spasi, '_' atau '-'.", "Use only letters, numbers, spaces, '_' or '-'.") },
+            { "credits_body_real", ("<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Pengembang:</b> Tim PBLTP Lootopia\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>Audio UI:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visual:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nTerima kasih telah bermain Lootopia!", "<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Developer:</b> PBLTP Lootopia Team\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>UI Audio:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visuals:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nThank you for playing Lootopia!") }
         };
     }
 }

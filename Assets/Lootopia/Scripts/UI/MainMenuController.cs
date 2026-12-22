@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -111,6 +112,45 @@ namespace Lootopia
         [SerializeField] private TextMeshProUGUI exitYesText;
         [SerializeField] private TextMeshProUGUI exitCancelText;
 
+        [Header("Nickname Input Modal (Before Play)")]
+        [SerializeField] private GameObject nicknameOverlay;
+        [SerializeField] private TextMeshProUGUI nicknameTitleText;
+        [SerializeField] private TextMeshProUGUI nicknameSubtitleText;
+        [SerializeField] private TMP_InputField nicknameInputField;
+        [SerializeField] private TextMeshProUGUI nicknamePlaceholderText;
+        [SerializeField] private TextMeshProUGUI nicknameErrorText;
+        [SerializeField] private Button nicknameStartButton;
+        [SerializeField] private Button nicknameCancelButton;
+        [SerializeField] private TextMeshProUGUI nicknameStartText;
+        [SerializeField] private TextMeshProUGUI nicknameCancelText;
+
+        [Header("Embedded Offline Leaderboard Panel")]
+        [SerializeField] private RectTransform leaderboardPanelRect;
+        [SerializeField] private CanvasGroup leaderboardPanelGroup;
+        [SerializeField] private TextMeshProUGUI leaderboardTitleText;
+        [SerializeField] private TextMeshProUGUI leaderboardColRankText;
+        [SerializeField] private TextMeshProUGUI leaderboardColNickText;
+        [SerializeField] private TextMeshProUGUI leaderboardColLumenText;
+        [SerializeField] private GameObject leaderboardRowsRoot;
+        [SerializeField] private GameObject[] lbRowObjects = new GameObject[10];
+        [SerializeField] private Image[] lbRowBackgrounds = new Image[10];
+        [SerializeField] private TextMeshProUGUI[] lbRankTexts = new TextMeshProUGUI[10];
+        [SerializeField] private TextMeshProUGUI[] lbNickTexts = new TextMeshProUGUI[10];
+        [SerializeField] private TextMeshProUGUI[] lbScoreTexts = new TextMeshProUGUI[10];
+        [SerializeField] private GameObject lbStateBox;
+        [SerializeField] private TextMeshProUGUI lbStateText;
+        [SerializeField] private Button lbResetButton;
+        [SerializeField] private TextMeshProUGUI lbResetText;
+
+        [Header("Reset Leaderboard Confirmation Dialog")]
+        [SerializeField] private GameObject resetLeaderboardOverlay;
+        [SerializeField] private TextMeshProUGUI resetLeaderboardTitleText;
+        [SerializeField] private TextMeshProUGUI resetLeaderboardBodyText;
+        [SerializeField] private Button resetLeaderboardYesButton;
+        [SerializeField] private Button resetLeaderboardCancelButton;
+        [SerializeField] private TextMeshProUGUI resetLeaderboardYesText;
+        [SerializeField] private TextMeshProUGUI resetLeaderboardCancelText;
+
         [Header("Scene Transition Fade")]
         [SerializeField] private CanvasGroup fadeOverlayGroup;
         [SerializeField] private TextMeshProUGUI loadingLabelText;
@@ -124,6 +164,12 @@ namespace Lootopia
 
         private static readonly Color InkDark = new Color32(34, 30, 66, 255);
         private static readonly Color InkLight = new Color32(255, 254, 230, 255);
+        private static readonly Color Rank1Color = new Color32(248, 211, 134, 255);
+        private static readonly Color Rank2Color = new Color32(204, 238, 246, 255);
+        private static readonly Color Rank3Color = new Color32(245, 198, 158, 255);
+        private static readonly Color RowEvenColor = new Color32(255, 249, 235, 255);
+        private static readonly Color RowOddColor = new Color32(240, 234, 248, 255);
+        private static readonly CultureInfo IndonesianNumberFormat = new CultureInfo("id-ID");
 
         private float masterVolume = 0.7f;
         private bool sfxEnabled = true;
@@ -139,6 +185,8 @@ namespace Lootopia
         public bool IsSettingsOpen => settingsOverlay != null && settingsOverlay.activeSelf;
         public bool IsCreditsOpen => creditsOverlay != null && creditsOverlay.activeSelf;
         public bool IsExitConfirmOpen => exitConfirmOverlay != null && exitConfirmOverlay.activeSelf;
+        public bool IsNicknameOpen => nicknameOverlay != null && nicknameOverlay.activeSelf;
+        public bool IsResetLeaderboardOpen => resetLeaderboardOverlay != null && resetLeaderboardOverlay.activeSelf;
         public bool IsControllerSettingsTabActive => settingsPadTabActive;
         public bool IsTransitioning => isTransitioning;
         public int ResolutionIndex => resolutionIndex;
@@ -202,6 +250,19 @@ namespace Lootopia
             BindButton(exitYesButton, OnExitConfirmYes);
             BindButton(exitCancelButton, OnExitConfirmCancel);
 
+            BindButton(nicknameStartButton, () => OnNicknameConfirmStart());
+            BindButton(nicknameCancelButton, OnNicknameCancel);
+            if (nicknameInputField != null)
+            {
+                nicknameInputField.characterLimit = LeaderboardManager.MaxNicknameLength;
+                nicknameInputField.onValueChanged.AddListener(OnNicknameValueChanged);
+                nicknameInputField.onSubmit.AddListener(_ => OnNicknameConfirmStart());
+            }
+
+            BindButton(lbResetButton, OnResetLeaderboardClicked);
+            BindButton(resetLeaderboardYesButton, OnResetLeaderboardConfirmYes);
+            BindButton(resetLeaderboardCancelButton, OnResetLeaderboardConfirmCancel);
+
             if (volumeSlider != null)
             {
                 volumeSlider.value = masterVolume;
@@ -211,6 +272,8 @@ namespace Lootopia
             if (settingsOverlay != null) settingsOverlay.SetActive(false);
             if (creditsOverlay != null) creditsOverlay.SetActive(false);
             if (exitConfirmOverlay != null) exitConfirmOverlay.SetActive(false);
+            if (nicknameOverlay != null) nicknameOverlay.SetActive(false);
+            if (resetLeaderboardOverlay != null) resetLeaderboardOverlay.SetActive(false);
             if (loadingLabelText != null) loadingLabelText.gameObject.SetActive(false);
             SetSettingsTab(false);
         }
@@ -218,8 +281,16 @@ namespace Lootopia
         private void Start()
         {
             LootopiaInputManager.EnsureEventSystemUIActions();
+            var lb = LeaderboardManager.EnsureInstance();
+            lb.OnLeaderboardChanged += RenderOfflineLeaderboardUI;
+            lb.ReloadFromDisk();
+
             RefreshLocalizedUI();
             SelectMainMenuDefaultButton(playButton);
+            if (leaderboardPanelRect != null)
+            {
+                StartCoroutine(AnimateLeaderboardEntranceRoutine());
+            }
             if (fadeOverlayGroup != null)
             {
                 StartCoroutine(FadeInRoutine());
@@ -279,7 +350,17 @@ namespace Lootopia
 
             if (menuBackAction != null && menuBackAction.WasPressedThisFrame())
             {
-                if (IsSettingsOpen)
+                if (IsNicknameOpen)
+                {
+                    UIClickAudioSystem.PlayGlobalClick();
+                    OnNicknameCancel();
+                }
+                else if (IsResetLeaderboardOpen)
+                {
+                    UIClickAudioSystem.PlayGlobalClick();
+                    OnResetLeaderboardConfirmCancel();
+                }
+                else if (IsSettingsOpen)
                 {
                     UIClickAudioSystem.PlayGlobalClick();
                     OnSettingsBackClicked();
@@ -326,7 +407,15 @@ namespace Lootopia
 
         private void EnsureActiveMenuSelection()
         {
-            if (IsExitConfirmOpen)
+            if (IsNicknameOpen)
+            {
+                LootopiaInputManager.EnsureValidSelectionInContainer(nicknameOverlay, nicknameStartButton);
+            }
+            else if (IsResetLeaderboardOpen)
+            {
+                LootopiaInputManager.EnsureValidSelectionInContainer(resetLeaderboardOverlay, resetLeaderboardCancelButton);
+            }
+            else if (IsExitConfirmOpen)
             {
                 LootopiaInputManager.EnsureValidSelectionInContainer(exitConfirmOverlay, exitCancelButton);
             }
@@ -349,12 +438,18 @@ namespace Lootopia
         private void OnDestroy()
         {
             if (volumeSlider != null) volumeSlider.onValueChanged.RemoveListener(OnVolumeChanged);
+            if (nicknameInputField != null) nicknameInputField.onValueChanged.RemoveListener(OnNicknameValueChanged);
+            if (LeaderboardManager.Instance != null)
+            {
+                LeaderboardManager.Instance.OnLeaderboardChanged -= RenderOfflineLeaderboardUI;
+            }
         }
 
         private static void BindButton(Button btn, UnityEngine.Events.UnityAction action)
         {
             if (btn == null) return;
             UIButtonClickSfx.Attach(btn);
+            MenuButtonPolish.Attach(btn);
             btn.onClick.AddListener(action);
         }
 
@@ -435,9 +530,9 @@ namespace Lootopia
                 qualityText.text = LootopiaLocalization.Format("settings_quality", qName);
             }
 
-            // Credits submenu
+            // Credits submenu (real project credits only)
             if (creditsTitleText != null) creditsTitleText.text = LootopiaLocalization.Get("credits_title");
-            if (creditsBodyText != null) creditsBodyText.text = LootopiaLocalization.Get("credits_body");
+            if (creditsBodyText != null) creditsBodyText.text = LootopiaLocalization.Get("credits_body_real");
             if (creditsBackText != null) creditsBackText.text = LootopiaLocalization.Get("menu_back");
 
             // Exit confirmation dialog
@@ -446,11 +541,31 @@ namespace Lootopia
             if (exitYesText != null) exitYesText.text = LootopiaLocalization.Get("exit_yes");
             if (exitCancelText != null) exitCancelText.text = LootopiaLocalization.Get("exit_cancel");
 
+            // Nickname modal
+            if (nicknameTitleText != null) nicknameTitleText.text = LootopiaLocalization.Get("nick_title");
+            if (nicknameSubtitleText != null) nicknameSubtitleText.text = LootopiaLocalization.Get("nick_subtitle");
+            if (nicknamePlaceholderText != null) nicknamePlaceholderText.text = LootopiaLocalization.Get("nick_placeholder");
+            if (nicknameStartText != null) nicknameStartText.text = LootopiaLocalization.Get("nick_start_btn");
+            if (nicknameCancelText != null) nicknameCancelText.text = LootopiaLocalization.Get("exit_cancel");
+
+            // Offline Leaderboard & Reset Leaderboard dialog
+            if (leaderboardTitleText != null) leaderboardTitleText.text = LootopiaLocalization.Get("lb_title");
+            if (leaderboardColRankText != null) leaderboardColRankText.text = LootopiaLocalization.Get("lb_col_rank");
+            if (leaderboardColNickText != null) leaderboardColNickText.text = LootopiaLocalization.Get("lb_col_nick");
+            if (leaderboardColLumenText != null) leaderboardColLumenText.text = LootopiaLocalization.Get("lb_col_lumen");
+            if (lbResetText != null) lbResetText.text = LootopiaLocalization.Get("lb_reset_btn");
+
+            if (resetLeaderboardTitleText != null) resetLeaderboardTitleText.text = LootopiaLocalization.Get("lb_reset_title");
+            if (resetLeaderboardBodyText != null) resetLeaderboardBodyText.text = LootopiaLocalization.Get("lb_reset_body");
+            if (resetLeaderboardYesText != null) resetLeaderboardYesText.text = LootopiaLocalization.Get("exit_yes");
+            if (resetLeaderboardCancelText != null) resetLeaderboardCancelText.text = LootopiaLocalization.Get("exit_cancel");
+
             // Settings Tabs & Controller UI
             if (settingsTabGeneralText != null) settingsTabGeneralText.text = LootopiaLocalization.Get("settings_tab_main_general");
             if (settingsTabControllerText != null) settingsTabControllerText.text = LootopiaLocalization.Get("settings_tab_controller");
             if (padResetText != null) padResetText.text = LootopiaLocalization.Get("pad_reset_btn");
             RefreshControllerUI();
+            RenderOfflineLeaderboardUI();
         }
 
         public void SetSettingsTab(bool showController)
@@ -542,10 +657,197 @@ namespace Lootopia
         public void OnPlayClicked()
         {
             if (isTransitioning) return;
+            if (nicknameOverlay != null)
+            {
+                OpenNicknameModal();
+                return;
+            }
+            BeginGameplayTransition();
+        }
+
+        public void OpenNicknameModal()
+        {
+            if (isTransitioning || nicknameOverlay == null) return;
+            CloseAllSubmenus();
+            var lb = LeaderboardManager.EnsureInstance();
+            if (nicknameInputField != null)
+            {
+                nicknameInputField.text = lb.PlayerNickname ?? string.Empty;
+            }
+            if (nicknameErrorText != null)
+            {
+                nicknameErrorText.text = string.Empty;
+                nicknameErrorText.gameObject.SetActive(false);
+            }
+            nicknameOverlay.SetActive(true);
+            RefreshLocalizedUI();
+            StartCoroutine(AnimateOverlayInRoutine(nicknameOverlay));
+            if (nicknameInputField != null && (LootopiaInputManager.Instance == null || !LootopiaInputManager.Instance.IsUsingController))
+            {
+                nicknameInputField.Select();
+                nicknameInputField.ActivateInputField();
+            }
+            else
+            {
+                LootopiaInputManager.SelectFirstInteractable(nicknameOverlay, nicknameStartButton);
+            }
+        }
+
+        private void OnNicknameValueChanged(string current)
+        {
+            if (nicknameErrorText == null) return;
+            if (string.IsNullOrEmpty(current) || LeaderboardManager.ValidateNickname(current, out _))
+            {
+                nicknameErrorText.gameObject.SetActive(false);
+            }
+        }
+
+        public bool OnNicknameConfirmStart()
+        {
+            if (isTransitioning) return false;
+            string raw = nicknameInputField != null ? nicknameInputField.text : string.Empty;
+            if (!LeaderboardManager.EnsureInstance().TrySetNickname(raw, out string errKey))
+            {
+                if (nicknameErrorText != null)
+                {
+                    nicknameErrorText.text = LootopiaLocalization.Get(errKey);
+                    nicknameErrorText.gameObject.SetActive(true);
+                }
+                return false;
+            }
+
+            if (nicknameOverlay != null) nicknameOverlay.SetActive(false);
+            BeginGameplayTransition();
+            return true;
+        }
+
+        public void OnNicknameCancel()
+        {
+            if (nicknameOverlay != null) nicknameOverlay.SetActive(false);
+            SelectMainMenuDefaultButton(playButton);
+        }
+
+        public void BeginGameplayTransition()
+        {
+            if (isTransitioning) return;
             isTransitioning = true;
             CloseAllSubmenus();
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             StartCoroutine(LoadCityWithFadeRoutine());
+        }
+
+        public void RenderOfflineLeaderboardUI()
+        {
+            var lb = LeaderboardManager.Instance;
+            int count = lb != null ? Mathf.Min(LeaderboardManager.MaxEntries, lb.EntryCount) : 0;
+
+            if (count == 0)
+            {
+                if (leaderboardRowsRoot != null) leaderboardRowsRoot.SetActive(false);
+                if (lbStateBox != null) lbStateBox.SetActive(true);
+                if (lbStateText != null) lbStateText.text = LootopiaLocalization.Get("lb_empty");
+                if (lbResetButton != null) lbResetButton.interactable = false;
+                return;
+            }
+
+            if (lbStateBox != null) lbStateBox.SetActive(false);
+            if (leaderboardRowsRoot != null) leaderboardRowsRoot.SetActive(true);
+            if (lbResetButton != null) lbResetButton.interactable = true;
+
+            var entries = lb.Entries;
+            CultureInfo fmt = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
+                ? IndonesianNumberFormat
+                : CultureInfo.InvariantCulture;
+
+            for (int i = 0; i < lbRowObjects.Length; i++)
+            {
+                if (lbRowObjects[i] == null) continue;
+                bool active = i < count;
+                lbRowObjects[i].SetActive(active);
+                if (!active) continue;
+
+                var row = entries[i];
+                if (lbRowBackgrounds != null && i < lbRowBackgrounds.Length && lbRowBackgrounds[i] != null)
+                {
+                    if (row.Rank == 1) lbRowBackgrounds[i].color = Rank1Color;
+                    else if (row.Rank == 2) lbRowBackgrounds[i].color = Rank2Color;
+                    else if (row.Rank == 3) lbRowBackgrounds[i].color = Rank3Color;
+                    else lbRowBackgrounds[i].color = (i % 2 == 0) ? RowEvenColor : RowOddColor;
+                }
+
+                if (lbRankTexts != null && i < lbRankTexts.Length && lbRankTexts[i] != null)
+                {
+                    lbRankTexts[i].text = row.Rank <= 3 ? $"<b>{row.Rank}</b>" : row.Rank.ToString();
+                }
+                if (lbNickTexts != null && i < lbNickTexts.Length && lbNickTexts[i] != null)
+                {
+                    lbNickTexts[i].text = row.Rank <= 3 ? $"<b>{row.Nickname}</b>" : row.Nickname;
+                }
+                if (lbScoreTexts != null && i < lbScoreTexts.Length && lbScoreTexts[i] != null)
+                {
+                    lbScoreTexts[i].text = row.FinalLumen.ToString("#,##0.##", fmt);
+                }
+            }
+        }
+
+        public void OnResetLeaderboardClicked()
+        {
+            if (isTransitioning || resetLeaderboardOverlay == null) return;
+            CloseAllSubmenus();
+            resetLeaderboardOverlay.SetActive(true);
+            RefreshLocalizedUI();
+            StartCoroutine(AnimateOverlayInRoutine(resetLeaderboardOverlay));
+            LootopiaInputManager.SelectFirstInteractable(resetLeaderboardOverlay, resetLeaderboardCancelButton);
+        }
+
+        public void OnResetLeaderboardConfirmYes()
+        {
+            if (resetLeaderboardOverlay != null) resetLeaderboardOverlay.SetActive(false);
+            LeaderboardManager.EnsureInstance().ResetLeaderboard();
+            RenderOfflineLeaderboardUI();
+            SelectMainMenuDefaultButton(playButton);
+        }
+
+        public void OnResetLeaderboardConfirmCancel()
+        {
+            if (resetLeaderboardOverlay != null) resetLeaderboardOverlay.SetActive(false);
+            SelectMainMenuDefaultButton(playButton);
+        }
+
+        private IEnumerator AnimateOverlayInRoutine(GameObject overlay)
+        {
+            if (overlay == null || overlay.transform.childCount == 0) yield break;
+            var windowTf = overlay.transform.GetChild(0);
+            float t = 0f;
+            const float dur = 0.16f;
+            while (t < dur && overlay.activeSelf)
+            {
+                t += Time.unscaledDeltaTime;
+                float k = Mathf.Clamp01(t / dur);
+                float s = Mathf.Lerp(0.92f, 1.0f, 1f - (1f - k) * (1f - k));
+                windowTf.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+            if (windowTf != null) windowTf.localScale = Vector3.one;
+        }
+
+        private IEnumerator AnimateLeaderboardEntranceRoutine()
+        {
+            if (leaderboardPanelRect == null) yield break;
+            Vector2 targetPos = leaderboardPanelRect.anchoredPosition;
+            Vector2 startPos = targetPos + new Vector2(44f, 0f);
+            float t = 0f;
+            const float dur = 0.34f;
+            while (t < dur)
+            {
+                t += Time.unscaledDeltaTime;
+                float k = 1f - Mathf.Pow(1f - Mathf.Clamp01(t / dur), 3f);
+                leaderboardPanelRect.anchoredPosition = Vector2.Lerp(startPos, targetPos, k);
+                if (leaderboardPanelGroup != null) leaderboardPanelGroup.alpha = k;
+                yield return null;
+            }
+            leaderboardPanelRect.anchoredPosition = targetPos;
+            if (leaderboardPanelGroup != null) leaderboardPanelGroup.alpha = 1f;
         }
 
         private IEnumerator FadeInRoutine()
@@ -602,6 +904,7 @@ namespace Lootopia
             {
                 settingsOverlay.SetActive(true);
                 RefreshLocalizedUI();
+                StartCoroutine(AnimateOverlayInRoutine(settingsOverlay));
                 SelectSettingsDefaultControl();
             }
         }
@@ -621,6 +924,7 @@ namespace Lootopia
             {
                 creditsOverlay.SetActive(true);
                 RefreshLocalizedUI();
+                StartCoroutine(AnimateOverlayInRoutine(creditsOverlay));
                 LootopiaInputManager.SelectFirstInteractable(creditsOverlay, creditsBackButton);
             }
         }
@@ -640,6 +944,7 @@ namespace Lootopia
             {
                 exitConfirmOverlay.SetActive(true);
                 RefreshLocalizedUI();
+                StartCoroutine(AnimateOverlayInRoutine(exitConfirmOverlay));
                 LootopiaInputManager.SelectFirstInteractable(exitConfirmOverlay, exitCancelButton);
             }
         }
@@ -671,6 +976,8 @@ namespace Lootopia
             if (settingsOverlay != null) settingsOverlay.SetActive(false);
             if (creditsOverlay != null) creditsOverlay.SetActive(false);
             if (exitConfirmOverlay != null) exitConfirmOverlay.SetActive(false);
+            if (nicknameOverlay != null) nicknameOverlay.SetActive(false);
+            if (resetLeaderboardOverlay != null) resetLeaderboardOverlay.SetActive(false);
         }
 
         private void OnPadVibrationClicked()

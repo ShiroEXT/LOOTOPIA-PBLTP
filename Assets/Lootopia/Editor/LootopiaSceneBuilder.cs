@@ -834,14 +834,14 @@ namespace Lootopia.Editor
             CreateProp(worldRoot.transform, "Bldg_SakuraCafe", LoadSprite($"{CityRefDir}/Buildings/city_bldg_01_sakura_cafe.png"), 8.6f, SidewalkSurfaceY, "Midground", 0, 1.40f);
 
             // Street Props framing the city block cleanly
-            CreateProp(worldRoot.transform, "MarketStall", LoadSprite($"{ArtDir}/Props/prop_market_stall.png"), 5.6f, SidewalkSurfaceY, "Midground", 3, 1.10f);
+            CreateProp(worldRoot.transform, "MarketStall", LoadSprite($"{ArtDir}/Props/prop_market_stall.png"), 3.25f, SidewalkSurfaceY, "Midground", 3, 1.08f);
             CreateProp(worldRoot.transform, "Vending_Left", LoadSprite($"{ArtDir}/Urban/urban_vending.png"), -5.1f, SidewalkSurfaceY, "Midground", 4);
-            CreateProp(worldRoot.transform, "ATM_Guild", LoadSprite($"{ArtDir}/Urban/urban_atm.png"), -0.25f, SidewalkSurfaceY, "Midground", 4);
-            CreateProp(worldRoot.transform, "Mailbox", LoadSprite($"{ArtDir}/Urban/urban_mailbox.png"), 0.5f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(worldRoot.transform, "ATM_Guild", LoadSprite($"{ArtDir}/Urban/urban_atm.png"), -0.85f, SidewalkSurfaceY, "Midground", 4);
+            CreateProp(worldRoot.transform, "Mailbox", LoadSprite($"{ArtDir}/Urban/urban_mailbox.png"), -0.15f, SidewalkSurfaceY, "Midground", 4);
             CreateProp(worldRoot.transform, "UrbanTree", LoadSprite($"{ArtDir}/Urban/urban_shade_tree.png"), 10.6f, SidewalkSurfaceY, "Midground", 4, 1.15f);
             CreateProp(worldRoot.transform, "Bench", LoadSprite($"{ArtDir}/Urban/urban_bench.png"), 7.1f, SidewalkSurfaceY, "Midground", 4);
             CreateProp(worldRoot.transform, "CafeMenu", LoadSprite($"{CityRefDir}/Props/city_prop_06.png"), 11.4f, SidewalkSurfaceY, "Midground", 5);
-            CreateProp(worldRoot.transform, "TrafficLight", LoadSprite($"{ArtDir}/Urban/urban_traffic_light.png"), -1.1f, SidewalkSurfaceY, "Midground", 5, 1.10f);
+            CreateProp(worldRoot.transform, "TrafficLight", LoadSprite($"{ArtDir}/Urban/urban_traffic_light.png"), -1.75f, SidewalkSurfaceY, "Midground", 5, 1.10f);
 
             // Streetlamps with soft feathered warm ambient glow halos (persisted PNG asset, no hard squares!)
             Sprite lampSprite = LoadSprite($"{ArtDir}/Urban/urban_streetlamp.png");
@@ -863,15 +863,15 @@ namespace Lootopia.Editor
                 glowList.Add(gsr);
             }
 
-            // Characters: Julian on road foreground (center-right, completely unobstructed!) + Merchant NPC at stall
+            // Characters: Julian centered in open foreground between Left Nav & Right Leaderboard + Merchant NPC at stall
             Sprite julian0 = LoadSprite($"{ArtDir}/Characters/julian_idle_0.png");
             Sprite julian1 = LoadSprite($"{ArtDir}/Characters/julian_idle_1.png");
-            var julianGo = CreateProp(worldRoot.transform, "Julian_MenuHero", julian0, 2.2f, RoadSurfaceY, "Characters", 5, 1.0f);
+            var julianGo = CreateProp(worldRoot.transform, "Julian_MenuHero", julian0, 0.25f, RoadSurfaceY, "Characters", 5, 1.08f);
             var julianSr = julianGo != null ? julianGo.GetComponent<SpriteRenderer>() : null;
 
             Sprite merch0 = LoadSprite($"{ArtDir}/Characters/npc_merchant_0.png");
             Sprite merch1 = LoadSprite($"{ArtDir}/Characters/npc_merchant_1.png");
-            var merchGo = CreateProp(worldRoot.transform, "Merchant_MenuNPC", merch0, 5.6f, SidewalkSurfaceY, "Characters", 4, 1.0f);
+            var merchGo = CreateProp(worldRoot.transform, "Merchant_MenuNPC", merch0, 3.25f, SidewalkSurfaceY, "Characters", 4, 1.0f);
             var merchSr = merchGo != null ? merchGo.GetComponent<SpriteRenderer>() : null;
             if (merchSr != null) merchSr.flipX = true;
 
@@ -911,6 +911,7 @@ namespace Lootopia.Editor
             scaler.referencePixelsPerUnit = 100f;
             canvasGo.AddComponent<GraphicRaycaster>();
             var menuCtrl = canvasGo.AddComponent<MainMenuController>();
+            canvasGo.AddComponent<MainMenuMusicPlayer>();
 
             // Soft horizontal gradient left scrim (no hard vertical edge across city!)
             var leftWash = new GameObject("LeftBackdropScrim");
@@ -919,36 +920,36 @@ namespace Lootopia.Editor
             lwRt.anchorMin = new Vector2(0f, 0f);
             lwRt.anchorMax = new Vector2(0f, 1f);
             lwRt.offsetMin = Vector2.zero;
-            lwRt.offsetMax = new Vector2(920f, 0f);
+            lwRt.offsetMax = new Vector2(720f, 0f);
             var lwImg = leftWash.AddComponent<Image>();
             lwImg.sprite = EnsureMenuLeftGradientSprite();
             lwImg.color = Color.white;
             lwImg.raycastTarget = false;
 
-            // Prominent LOOTOPIA Logo Container (top-left, wide enough so crystals NEVER touch letters!)
+            // Prominent LOOTOPIA Logo Container (top-left, responsive across 1920x1080 / 1600x900 / 1366x768)
             var logoGroup = new GameObject("LogoContainer");
             logoGroup.transform.SetParent(canvasGo.transform, false);
             var lgRt = logoGroup.AddComponent<RectTransform>();
             lgRt.anchorMin = new Vector2(0f, 1f);
             lgRt.anchorMax = new Vector2(0f, 1f);
             lgRt.pivot = new Vector2(0f, 1f);
-            lgRt.anchoredPosition = new Vector2(68f, -68f);
-            lgRt.sizeDelta = new Vector2(650f, 206f);
+            lgRt.anchoredPosition = new Vector2(56f, -52f);
+            lgRt.sizeDelta = new Vector2(560f, 186f);
 
             var bannerGo = new GameObject("TitleBanner");
             bannerGo.transform.SetParent(logoGroup.transform, false);
             var banRt = bannerGo.AddComponent<RectTransform>();
             banRt.anchorMin = new Vector2(0f, 1f);
             banRt.anchorMax = new Vector2(1f, 1f);
-            banRt.offsetMin = new Vector2(0f, -138f);
+            banRt.offsetMin = new Vector2(0f, -124f);
             banRt.offsetMax = Vector2.zero;
             var banImg = bannerGo.AddComponent<Image>();
             banImg.sprite = panelNavy;
             banImg.type = Image.Type.Sliced;
 
             var titleTmp = CreateTmpTextObject(bannerGo.transform, "Title", "LOOTOPIA", primaryFont,
-                LootopiaTextStyle.Title, 68f, accentGold, TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0.5f), new Vector2(460f, 108f));
+                LootopiaTextStyle.Title, 62f, accentGold, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(400f, 96f));
             if (titleMat != null) titleTmp.fontSharedMaterial = titleMat;
             titleTmp.textWrappingMode = TextWrappingModes.NoWrap;
 
@@ -960,8 +961,8 @@ namespace Lootopia.Editor
                 var crt = cGo.AddComponent<RectTransform>();
                 crt.anchorMin = new Vector2(i == 0 ? 0f : 1f, 0.5f);
                 crt.anchorMax = new Vector2(i == 0 ? 0f : 1f, 0.5f);
-                crt.anchoredPosition = new Vector2(i == 0 ? 44f : -44f, 0f);
-                crt.sizeDelta = new Vector2(46f, 46f);
+                crt.anchoredPosition = new Vector2(i == 0 ? 40f : -40f, 0f);
+                crt.sizeDelta = new Vector2(42f, 42f);
                 var cImg = cGo.AddComponent<Image>();
                 cImg.sprite = iconLumen;
                 cImg.preserveAspect = true;
@@ -974,20 +975,20 @@ namespace Lootopia.Editor
             var subRt = subGo.AddComponent<RectTransform>();
             subRt.anchorMin = new Vector2(0f, 0f);
             subRt.anchorMax = new Vector2(1f, 0f);
-            subRt.offsetMin = new Vector2(18f, 0f);
-            subRt.offsetMax = new Vector2(-18f, 54f);
+            subRt.offsetMin = new Vector2(14f, 0f);
+            subRt.offsetMax = new Vector2(-14f, 50f);
             var subImg = subGo.AddComponent<Image>();
             subImg.sprite = cardPeach;
             subImg.type = Image.Type.Sliced;
 
             var subTmp = CreateTmpTextObject(subGo.transform, "Subtitle",
                 "Berburu Monster  •  Jual Material  •  Belajar Kripto",
-                primaryFont, LootopiaTextStyle.Caption, 22f, inkDark, TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0.5f), new Vector2(580f, 42f));
+                primaryFont, LootopiaTextStyle.Caption, 20f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(510f, 38f));
             subTmp.textWrappingMode = TextWrappingModes.NoWrap;
             subTmp.enableAutoSizing = true;
-            subTmp.fontSizeMin = 16f;
-            subTmp.fontSizeMax = 22f;
+            subTmp.fontSizeMin = 14f;
+            subTmp.fontSizeMax = 20f;
 
             // Left Button Stack — EXACTLY 4 MAIN BUTTONS (PLAY, SETTINGS, CREDITS, EXIT)
             var btnStack = new GameObject("MainMenuButtons");
@@ -996,17 +997,130 @@ namespace Lootopia.Editor
             bsRt.anchorMin = new Vector2(0f, 0.5f);
             bsRt.anchorMax = new Vector2(0f, 0.5f);
             bsRt.pivot = new Vector2(0f, 0.5f);
-            bsRt.anchoredPosition = new Vector2(104f, -94f);
-            bsRt.sizeDelta = new Vector2(440f, 388f);
+            bsRt.anchoredPosition = new Vector2(76f, -94f);
+            bsRt.sizeDelta = new Vector2(396f, 380f);
 
             Button playBtn = CreateMenuButton(btnStack.transform, "PlayButton", "PLAY",
-                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.87f), new Vector2(440f, 84f), null);
+                primaryFont, panelMint, inkDark, new Vector2(0.5f, 0.87f), new Vector2(396f, 82f), null);
             Button settingsBtn = CreateMenuButton(btnStack.transform, "SettingsButton", "SETTINGS",
-                primaryFont, panelOrange, inkLight, new Vector2(0.5f, 0.61f), new Vector2(440f, 70f), iconSettings);
+                primaryFont, panelOrange, inkLight, new Vector2(0.5f, 0.61f), new Vector2(396f, 68f), iconSettings);
             Button creditsBtn = CreateMenuButton(btnStack.transform, "CreditsButton", "CREDITS",
-                primaryFont, panelCyan, inkDark, new Vector2(0.5f, 0.37f), new Vector2(440f, 70f), iconEdu);
+                primaryFont, panelCyan, inkDark, new Vector2(0.5f, 0.37f), new Vector2(396f, 68f), iconEdu);
             Button quitBtn = CreateMenuButton(btnStack.transform, "QuitButton", "EXIT",
-                primaryFont, panelBerry, inkLight, new Vector2(0.5f, 0.13f), new Vector2(440f, 70f), iconExit);
+                primaryFont, panelBerry, inkLight, new Vector2(0.5f, 0.13f), new Vector2(396f, 68f), iconExit);
+
+            // --- EMBEDDED OFFLINE LEADERBOARD PANEL (Right Side, part of Main Menu composition) ---
+            var lbPanelGo = new GameObject("OfflineLeaderboardPanel");
+            lbPanelGo.transform.SetParent(canvasGo.transform, false);
+            var lbRt = lbPanelGo.AddComponent<RectTransform>();
+            lbRt.anchorMin = new Vector2(1f, 0.5f);
+            lbRt.anchorMax = new Vector2(1f, 0.5f);
+            lbRt.pivot = new Vector2(1f, 0.5f);
+            lbRt.anchoredPosition = new Vector2(-34f, 18f);
+            lbRt.sizeDelta = new Vector2(476f, 670f);
+            var lbBg = lbPanelGo.AddComponent<Image>();
+            lbBg.sprite = panelCream;
+            lbBg.type = Image.Type.Sliced;
+            var lbCg = lbPanelGo.AddComponent<CanvasGroup>();
+            lbCg.alpha = 1f;
+
+            var lbHdrGo = new GameObject("LeaderboardHeader");
+            lbHdrGo.transform.SetParent(lbPanelGo.transform, false);
+            var lbHdrRt = lbHdrGo.AddComponent<RectTransform>();
+            lbHdrRt.anchorMin = new Vector2(0f, 1f); lbHdrRt.anchorMax = new Vector2(1f, 1f);
+            lbHdrRt.offsetMin = new Vector2(14f, -72f); lbHdrRt.offsetMax = new Vector2(-14f, -14f);
+            var lbHdrImg = lbHdrGo.AddComponent<Image>();
+            lbHdrImg.sprite = panelGold;
+            lbHdrImg.type = Image.Type.Sliced;
+
+            var lbTitleTmp = CreateTmpTextObject(lbHdrGo.transform, "LeaderboardTitle", "OFFLINE LEADERBOARD",
+                primaryFont, LootopiaTextStyle.Subheading, 23f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(420f, 40f));
+            lbTitleTmp.textWrappingMode = TextWrappingModes.NoWrap;
+            lbTitleTmp.enableAutoSizing = true;
+            lbTitleTmp.fontSizeMin = 16f;
+            lbTitleTmp.fontSizeMax = 23f;
+
+            // Column Header Strip (Rank | Nickname | Final Lumen)
+            var lbColStrip = new GameObject("ColumnHeader");
+            lbColStrip.transform.SetParent(lbPanelGo.transform, false);
+            var lbColRt = lbColStrip.AddComponent<RectTransform>();
+            lbColRt.anchorMin = new Vector2(0f, 1f); lbColRt.anchorMax = new Vector2(1f, 1f);
+            lbColRt.offsetMin = new Vector2(18f, -110f); lbColRt.offsetMax = new Vector2(-18f, -80f);
+            var lbColImg = lbColStrip.AddComponent<Image>();
+            lbColImg.sprite = panelNavy;
+            lbColImg.type = Image.Type.Sliced;
+
+            var lbColRankTmp = CreateTmpTextObject(lbColStrip.transform, "ColRank", "Rank", primaryFont,
+                LootopiaTextStyle.Caption, 15.5f, accentGold, TextAlignmentOptions.Center, new Vector2(0.09f, 0.5f), new Vector2(60f, 24f));
+            var lbColNickTmp = CreateTmpTextObject(lbColStrip.transform, "ColNick", "Nickname", primaryFont,
+                LootopiaTextStyle.Caption, 15.5f, inkLight, TextAlignmentOptions.MidlineLeft, new Vector2(0.44f, 0.5f), new Vector2(210f, 24f));
+            var lbColLumenTmp = CreateTmpTextObject(lbColStrip.transform, "ColLumen", "Final Lumen", primaryFont,
+                LootopiaTextStyle.Caption, 15.5f, accentGold, TextAlignmentOptions.MidlineRight, new Vector2(0.82f, 0.5f), new Vector2(140f, 24f));
+
+            // 10 Offline Leaderboard Rows Container
+            var lbRowsRoot = new GameObject("LeaderboardRows");
+            lbRowsRoot.transform.SetParent(lbPanelGo.transform, false);
+            var lbRowsRt = lbRowsRoot.AddComponent<RectTransform>();
+            lbRowsRt.anchorMin = new Vector2(0f, 1f); lbRowsRt.anchorMax = new Vector2(1f, 1f);
+            lbRowsRt.offsetMin = new Vector2(18f, -576f); lbRowsRt.offsetMax = new Vector2(-18f, -118f);
+
+            var lbRowGos = new GameObject[10];
+            var lbRowImgs = new Image[10];
+            var lbRankTmps = new TextMeshProUGUI[10];
+            var lbNickTmps = new TextMeshProUGUI[10];
+            var lbScoreTmps = new TextMeshProUGUI[10];
+
+            Sprite whitePx = CreateSolidWhiteSprite();
+            for (int i = 0; i < 10; i++)
+            {
+                float top = -i * 45.5f;
+                var rowGo = new GameObject($"Row_{i + 1}");
+                rowGo.transform.SetParent(lbRowsRoot.transform, false);
+                var rrt = rowGo.AddComponent<RectTransform>();
+                rrt.anchorMin = new Vector2(0f, 1f); rrt.anchorMax = new Vector2(1f, 1f);
+                rrt.offsetMin = new Vector2(0f, top - 41f); rrt.offsetMax = new Vector2(0f, top);
+                var rImg = rowGo.AddComponent<Image>();
+                rImg.sprite = whitePx;
+                rImg.color = (i % 2 == 0) ? new Color32(255, 249, 235, 255) : new Color32(240, 234, 248, 255);
+
+                var rk = CreateTmpTextObject(rowGo.transform, "Rank", $"{i + 1}", primaryFont,
+                    LootopiaTextStyle.Body, 17.5f, inkDark, TextAlignmentOptions.Center, new Vector2(0.09f, 0.5f), new Vector2(56f, 34f));
+                var nk = CreateTmpTextObject(rowGo.transform, "Nick", "-", primaryFont,
+                    LootopiaTextStyle.Body, 18f, inkDark, TextAlignmentOptions.MidlineLeft, new Vector2(0.44f, 0.5f), new Vector2(215f, 34f));
+                nk.textWrappingMode = TextWrappingModes.NoWrap;
+                nk.overflowMode = TextOverflowModes.Ellipsis;
+                var sc = CreateTmpTextObject(rowGo.transform, "Score", "0", primaryFont,
+                    LootopiaTextStyle.Button, 17.5f, inkDark, TextAlignmentOptions.MidlineRight, new Vector2(0.82f, 0.5f), new Vector2(140f, 34f));
+                sc.textWrappingMode = TextWrappingModes.NoWrap;
+
+                rowGo.SetActive(false);
+                lbRowGos[i] = rowGo;
+                lbRowImgs[i] = rImg;
+                lbRankTmps[i] = rk;
+                lbNickTmps[i] = nk;
+                lbScoreTmps[i] = sc;
+            }
+            lbRowsRoot.SetActive(false);
+
+            // Empty State Card
+            var lbStateBox = new GameObject("LeaderboardStateBox");
+            lbStateBox.transform.SetParent(lbPanelGo.transform, false);
+            var lbStRt = lbStateBox.AddComponent<RectTransform>();
+            lbStRt.anchorMin = new Vector2(0f, 1f); lbStRt.anchorMax = new Vector2(1f, 1f);
+            lbStRt.offsetMin = new Vector2(22f, -430f); lbStRt.offsetMax = new Vector2(-22f, -156f);
+            var lbStImg = lbStateBox.AddComponent<Image>();
+            lbStImg.sprite = cardCyan;
+            lbStImg.type = Image.Type.Sliced;
+
+            var lbStateTmp = CreateTmpTextObject(lbStateBox.transform, "StateText",
+                "Offline Leaderboard masih kosong.\nSelesaikan satu permainan untuk mencatat skor!",
+                primaryFont, LootopiaTextStyle.Body, 19f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(390f, 220f));
+
+            // Footer: RESET LEADERBOARD button (opens YES/CANCEL confirmation dialog)
+            Button lbResetBtn = CreateMenuButton(lbPanelGo.transform, "ResetLeaderboardBtn", "RESET LEADERBOARD",
+                primaryFont, cardPeach, inkDark, new Vector2(0.5f, 0.056f), new Vector2(340f, 44f), null, 17f);
 
             // Version Badge (bottom-right)
             var verGo = new GameObject("VersionBadge");
@@ -1163,6 +1277,76 @@ namespace Lootopia.Editor
             Button exitCancelBtn = CreateMenuButton(exitWin.transform, "ExitCancelBtn", "BATAL",
                 primaryFont, panelMint, inkDark, new Vector2(0.72f, 0.17f), new Vector2(220f, 60f), null, 24f);
             exitOverlay.SetActive(false);
+
+            // --- NICKNAME INPUT MODAL (Shown before starting a run via PLAY) ---
+            var nickOverlay = CreateSubmenuBackdrop(canvasGo.transform, "MainMenuNicknameOverlay");
+            var nickWin = CreateSubmenuWindow(nickOverlay.transform, "MainMenuNicknamePanel", panelCream, new Vector2(640f, 410f));
+            CreateSubmenuHeader(nickWin.transform, panelMint, "MASUKKAN NICKNAME", primaryFont, inkDark, out var nickTitleTmp);
+            var nickSubTmp = CreateTmpTextObject(nickWin.transform, "NickSubtitle",
+                "Nama ini ditampilkan pada Global Leaderboard berdasarkan Final Lumen Balance.",
+                primaryFont, LootopiaTextStyle.Body, 19f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.69f), new Vector2(560f, 54f));
+
+            var inputBoxGo = new GameObject("NicknameInputField");
+            inputBoxGo.transform.SetParent(nickWin.transform, false);
+            var ibRt = inputBoxGo.AddComponent<RectTransform>();
+            ibRt.anchorMin = new Vector2(0.5f, 0.5f); ibRt.anchorMax = new Vector2(0.5f, 0.5f);
+            ibRt.anchoredPosition = new Vector2(0f, 4f);
+            ibRt.sizeDelta = new Vector2(520f, 62f);
+            var ibImg = inputBoxGo.AddComponent<Image>();
+            ibImg.sprite = cardCyan;
+            ibImg.type = Image.Type.Sliced;
+
+            var textAreaGo = new GameObject("TextArea");
+            textAreaGo.transform.SetParent(inputBoxGo.transform, false);
+            var taRt = textAreaGo.AddComponent<RectTransform>();
+            taRt.anchorMin = Vector2.zero; taRt.anchorMax = Vector2.one;
+            taRt.offsetMin = new Vector2(18f, 8f); taRt.offsetMax = new Vector2(-18f, -8f);
+            textAreaGo.AddComponent<RectMask2D>();
+
+            var phTmp = CreateTmpTextObject(textAreaGo.transform, "Placeholder", "Ketik nickname (3–16 karakter)...",
+                primaryFont, LootopiaTextStyle.Body, 22f, new Color32(84, 82, 120, 190), TextAlignmentOptions.MidlineLeft,
+                new Vector2(0.5f, 0.5f), new Vector2(480f, 44f));
+            phTmp.rectTransform.anchorMin = Vector2.zero; phTmp.rectTransform.anchorMax = Vector2.one;
+            phTmp.rectTransform.offsetMin = Vector2.zero; phTmp.rectTransform.offsetMax = Vector2.zero;
+
+            var inpTextTmp = CreateTmpTextObject(textAreaGo.transform, "Text", "",
+                primaryFont, LootopiaTextStyle.Subheading, 24f, inkDark, TextAlignmentOptions.MidlineLeft,
+                new Vector2(0.5f, 0.5f), new Vector2(480f, 44f));
+            inpTextTmp.rectTransform.anchorMin = Vector2.zero; inpTextTmp.rectTransform.anchorMax = Vector2.one;
+            inpTextTmp.rectTransform.offsetMin = Vector2.zero; inpTextTmp.rectTransform.offsetMax = Vector2.zero;
+
+            var nickInput = inputBoxGo.AddComponent<TMP_InputField>();
+            nickInput.textViewport = taRt;
+            nickInput.textComponent = inpTextTmp;
+            nickInput.placeholder = phTmp;
+            nickInput.characterLimit = LeaderboardManager.MaxNicknameLength;
+            nickInput.lineType = TMP_InputField.LineType.SingleLine;
+
+            var nickErrTmp = CreateTmpTextObject(nickWin.transform, "NickError", "",
+                primaryFont, LootopiaTextStyle.Caption, 18f, new Color32(178, 52, 104, 255), TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.36f), new Vector2(540f, 34f));
+            nickErrTmp.gameObject.SetActive(false);
+
+            Button nickStartBtn = CreateMenuButton(nickWin.transform, "NickStartBtn", "MULAI",
+                primaryFont, panelMint, inkDark, new Vector2(0.29f, 0.16f), new Vector2(230f, 58f), null, 24f);
+            Button nickCancelBtn = CreateMenuButton(nickWin.transform, "NickCancelBtn", "BATAL",
+                primaryFont, panelGrey, inkDark, new Vector2(0.71f, 0.16f), new Vector2(230f, 58f), null, 24f);
+            nickOverlay.SetActive(false);
+
+            // --- RESET LEADERBOARD CONFIRMATION DIALOG (Local Offline Leaderboard only) ---
+            var resetLbOverlay = CreateSubmenuBackdrop(canvasGo.transform, "MainMenuResetLeaderboardOverlay");
+            var resetLbWin = CreateSubmenuWindow(resetLbOverlay.transform, "MainMenuResetLeaderboardPanel", panelCream, new Vector2(640f, 360f));
+            CreateSubmenuHeader(resetLbWin.transform, panelOrange, "RESET LEADERBOARD", primaryFont, inkDark, out var resetLbTitleTmp);
+            var resetLbBodyTmp = CreateTmpTextObject(resetLbWin.transform, "ResetLeaderboardBody",
+                "Hapus seluruh data Offline Leaderboard lokal?\nSave data dan pengaturan game tidak akan terhapus.",
+                primaryFont, LootopiaTextStyle.Body, 21f, inkDark, TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.55f), new Vector2(560f, 110f));
+            Button resetLbYesBtn = CreateMenuButton(resetLbWin.transform, "ResetLeaderboardYesBtn", "YA",
+                primaryFont, panelBerry, inkLight, new Vector2(0.28f, 0.17f), new Vector2(220f, 58f), null, 24f);
+            Button resetLbCancelBtn = CreateMenuButton(resetLbWin.transform, "ResetLeaderboardCancelBtn", "BATAL",
+                primaryFont, panelMint, inkDark, new Vector2(0.72f, 0.17f), new Vector2(220f, 58f), null, 24f);
+            resetLbOverlay.SetActive(false);
 
             // --- MAIN MENU CONTROLLER PROMPT FOOTER (auto-shown only when controller is active) ---
             var menuFooterGo = new GameObject("MainMenuPadFooter");
@@ -1337,6 +1521,51 @@ namespace Lootopia.Editor
             so.FindProperty("exitYesText").objectReferenceValue = exitYesBtn.GetComponentInChildren<TextMeshProUGUI>();
             so.FindProperty("exitCancelText").objectReferenceValue = exitCancelBtn.GetComponentInChildren<TextMeshProUGUI>();
 
+            so.FindProperty("nicknameOverlay").objectReferenceValue = nickOverlay;
+            so.FindProperty("nicknameTitleText").objectReferenceValue = nickTitleTmp;
+            so.FindProperty("nicknameSubtitleText").objectReferenceValue = nickSubTmp;
+            so.FindProperty("nicknameInputField").objectReferenceValue = nickInput;
+            so.FindProperty("nicknamePlaceholderText").objectReferenceValue = phTmp;
+            so.FindProperty("nicknameErrorText").objectReferenceValue = nickErrTmp;
+            so.FindProperty("nicknameStartButton").objectReferenceValue = nickStartBtn;
+            so.FindProperty("nicknameCancelButton").objectReferenceValue = nickCancelBtn;
+            so.FindProperty("nicknameStartText").objectReferenceValue = nickStartBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("nicknameCancelText").objectReferenceValue = nickCancelBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            so.FindProperty("leaderboardPanelRect").objectReferenceValue = lbRt;
+            so.FindProperty("leaderboardPanelGroup").objectReferenceValue = lbCg;
+            so.FindProperty("leaderboardTitleText").objectReferenceValue = lbTitleTmp;
+            so.FindProperty("leaderboardColRankText").objectReferenceValue = lbColRankTmp;
+            so.FindProperty("leaderboardColNickText").objectReferenceValue = lbColNickTmp;
+            so.FindProperty("leaderboardColLumenText").objectReferenceValue = lbColLumenTmp;
+            so.FindProperty("leaderboardRowsRoot").objectReferenceValue = lbRowsRoot;
+            var spRowObj = so.FindProperty("lbRowObjects");
+            var spRowBg = so.FindProperty("lbRowBackgrounds");
+            var spRankT = so.FindProperty("lbRankTexts");
+            var spNickT = so.FindProperty("lbNickTexts");
+            var spScoreT = so.FindProperty("lbScoreTexts");
+            spRowObj.arraySize = 10; spRowBg.arraySize = 10; spRankT.arraySize = 10; spNickT.arraySize = 10; spScoreT.arraySize = 10;
+            for (int i = 0; i < 10; i++)
+            {
+                spRowObj.GetArrayElementAtIndex(i).objectReferenceValue = lbRowGos[i];
+                spRowBg.GetArrayElementAtIndex(i).objectReferenceValue = lbRowImgs[i];
+                spRankT.GetArrayElementAtIndex(i).objectReferenceValue = lbRankTmps[i];
+                spNickT.GetArrayElementAtIndex(i).objectReferenceValue = lbNickTmps[i];
+                spScoreT.GetArrayElementAtIndex(i).objectReferenceValue = lbScoreTmps[i];
+            }
+            so.FindProperty("lbStateBox").objectReferenceValue = lbStateBox;
+            so.FindProperty("lbStateText").objectReferenceValue = lbStateTmp;
+            so.FindProperty("lbResetButton").objectReferenceValue = lbResetBtn;
+            so.FindProperty("lbResetText").objectReferenceValue = lbResetBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            so.FindProperty("resetLeaderboardOverlay").objectReferenceValue = resetLbOverlay;
+            so.FindProperty("resetLeaderboardTitleText").objectReferenceValue = resetLbTitleTmp;
+            so.FindProperty("resetLeaderboardBodyText").objectReferenceValue = resetLbBodyTmp;
+            so.FindProperty("resetLeaderboardYesButton").objectReferenceValue = resetLbYesBtn;
+            so.FindProperty("resetLeaderboardCancelButton").objectReferenceValue = resetLbCancelBtn;
+            so.FindProperty("resetLeaderboardYesText").objectReferenceValue = resetLbYesBtn.GetComponentInChildren<TextMeshProUGUI>();
+            so.FindProperty("resetLeaderboardCancelText").objectReferenceValue = resetLbCancelBtn.GetComponentInChildren<TextMeshProUGUI>();
+
             so.FindProperty("fadeOverlayGroup").objectReferenceValue = fadeCg;
             so.FindProperty("loadingLabelText").objectReferenceValue = loadTmp;
             so.FindProperty("activeTabSprite").objectReferenceValue = panelTeal;
@@ -1355,13 +1584,18 @@ namespace Lootopia.Editor
                 playBtn, settingsBtn, creditsBtn, quitBtn,
                 setTabGenBtn, setTabPadBtn, langIdBtn, langEnBtn, sfxToggleBtn, fsToggleBtn, resCycleBtn, qualCycleBtn,
                 padVibBtn, padDzBtn, padSensBtn, padRebindBtns[0], padRebindBtns[1], padRebindBtns[2], padRebindBtns[3], padResetBtn,
-                setBackBtn, credBackBtn, exitYesBtn, exitCancelBtn
+                setBackBtn, credBackBtn, exitYesBtn, exitCancelBtn,
+                nickStartBtn, nickCancelBtn, lbResetBtn, resetLbYesBtn, resetLbCancelBtn
             };
-            for (int i = 0; i < allBtns.Length; i++) UIButtonClickSfx.Attach(allBtns[i]);
+            for (int i = 0; i < allBtns.Length; i++)
+            {
+                UIButtonClickSfx.Attach(allBtns[i]);
+                MenuButtonPolish.Attach(allBtns[i]);
+            }
             EnsureUIClickAudioSystem();
 
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-            Debug.Log("[LootopiaSceneBuilder] Redesigned Urban Pixel Art Main Menu built.");
+            Debug.Log("[LootopiaSceneBuilder] Redesigned Urban Pixel Art Main Menu + Offline Leaderboard built.");
         }
 
         private static GameObject CreateSubmenuBackdrop(Transform parent, string name)
