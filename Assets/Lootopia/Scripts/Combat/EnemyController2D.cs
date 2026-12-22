@@ -74,7 +74,7 @@ namespace Lootopia
         public float MaxBossCooldown => bossMaxAttackCooldown;
         public float HomeX => homePosition.x;
         public ItemId DropItem => dropItem;
-        public bool DefaultFacesLeft => spriteFacesLeftByDefault || enemyType == EnemyType.Slime || enemyType == EnemyType.Goblin;
+        public bool DefaultFacesLeft => spriteFacesLeftByDefault || enemyType == EnemyType.Slime || enemyType == EnemyType.Goblin || enemyType == EnemyType.Dragon;
         public float FacingDirection { get; private set; } = 1f;
 
         private Rigidbody2D rb;
@@ -468,7 +468,7 @@ namespace Lootopia
                 isAttackAnimActive = false;
                 hurtAnimTimer = 0f;
                 if (rb != null) rb.linearVelocity = Vector2.zero;
-                if (sr != null) sr.flipX = true; // face Julian entering from the left
+                SetFacingDirection(-1f); // face Julian entering from the left
                 BossHealthBarVisible = false;
             }
             else
@@ -496,7 +496,7 @@ namespace Lootopia
             BossHealthBarVisible = false;
             UpdateHealthBar();
 
-            if (sr != null) sr.flipX = true;
+            SetFacingDirection(-1f);
             Vector3 baseScale = initialScale == Vector3.zero ? Vector3.one : initialScale;
             float elapsed = 0f;
             float d = Mathf.Max(0.25f, duration);
