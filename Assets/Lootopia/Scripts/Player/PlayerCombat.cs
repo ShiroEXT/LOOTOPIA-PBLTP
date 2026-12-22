@@ -39,6 +39,7 @@ namespace Lootopia
 
         private PlayerController2D controller;
         private PlayerHealth playerHealth;
+        private PlayerSpriteAnimator spriteAnimator;
         private CameraFollow2D cameraFollow;
         private InputAction attackAction;
         private InputAction mouseAttackAction;
@@ -59,6 +60,7 @@ namespace Lootopia
         {
             controller = GetComponent<PlayerController2D>();
             playerHealth = GetComponent<PlayerHealth>();
+            spriteAnimator = GetComponent<PlayerSpriteAnimator>();
             powerStrikeDamageMultiplier = LootopiaRules.PowerStrikeDamageMultiplier;
             powerStrikeCooldown = LootopiaRules.PowerStrikeCooldownSeconds;
             EnsureSlashVisual();
@@ -195,7 +197,11 @@ namespace Lootopia
             Vector2 hitCenter = (Vector2)transform.position + new Vector2(dir * stepReach, 0.75f);
 
             GameStateManager.Instance?.Sfx?.Play(SfxType.Attack, step == 2 ? 0.95f : 0.8f);
-            ShowSlash(dir, step);
+            spriteAnimator?.PlayAttack(step);
+            if (spriteAnimator == null || !spriteAnimator.HasAttackAnimations)
+            {
+                ShowSlash(dir, step);
+            }
 
             Collider2D[] hits = Physics2D.OverlapCircleAll(hitCenter, stepRadius);
             int enemiesHit = 0;
@@ -242,7 +248,11 @@ namespace Lootopia
             Vector2 boxCenter = (Vector2)transform.position + new Vector2(dir * (powerStrikeRange * 0.5f + 0.12f), 0.78f);
 
             gsm?.Sfx?.Play(SfxType.PowerStrike, 0.92f);
-            ShowPowerStrikeWave(dir);
+            spriteAnimator?.PlayPowerStrike();
+            if (spriteAnimator == null || !spriteAnimator.HasPowerStrikeAnimation)
+            {
+                ShowPowerStrikeWave(dir);
+            }
             VfxFactory.SpawnBurst(transform.position + new Vector3(dir * 0.7f, 0.75f, 0f), new Color(1f, 0.86f, 0.36f, 1f), 12, 5.2f);
 
             var filter = ContactFilter2D.noFilter;

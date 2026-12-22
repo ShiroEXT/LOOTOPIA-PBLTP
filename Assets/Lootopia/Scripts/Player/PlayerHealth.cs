@@ -21,6 +21,7 @@ namespace Lootopia
         private SpriteRenderer sr;
         private PlayerController2D controller;
         private PlayerCombat combat;
+        private PlayerSpriteAnimator spriteAnimator;
         private Coroutine flashRoutine;
         private Coroutine deathAnimRoutine;
 
@@ -33,6 +34,7 @@ namespace Lootopia
             sr = GetComponent<SpriteRenderer>();
             controller = GetComponent<PlayerController2D>();
             combat = GetComponent<PlayerCombat>();
+            spriteAnimator = GetComponent<PlayerSpriteAnimator>();
         }
 
         private void Start()
@@ -70,6 +72,7 @@ namespace Lootopia
                 invulnTimer = 0f;
                 controller?.CancelDash(false);
                 combat?.CancelActiveSkills(false);
+                spriteAnimator?.PlayDeath();
                 OnDied?.Invoke();
                 if (gsm != null)
                 {
@@ -82,6 +85,7 @@ namespace Lootopia
                 return true;
             }
 
+            spriteAnimator?.PlayHurt();
             if (controller != null && !controller.IsDashing)
             {
                 controller.ApplyKnockback(knockbackImpulse, 0.22f);
@@ -109,14 +113,18 @@ namespace Lootopia
             float d = Mathf.Max(0.2f, duration);
             float elapsed = 0f;
             VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.6f, new Color(0.95f, 0.32f, 0.48f, 1f), 14, 4.5f);
+            bool hasDeathClip = spriteAnimator != null && spriteAnimator.HasDeathAnimation;
             while (elapsed < d)
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / d);
-                transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -75f, t));
-                if (sr != null)
+                if (!hasDeathClip)
                 {
-                    sr.color = new Color(1f, 0.4f * (1f - t), 0.45f * (1f - t), Mathf.Lerp(1f, 0.25f, t));
+                    transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, -75f, t));
+                    if (sr != null)
+                    {
+                        sr.color = new Color(1f, 0.4f * (1f - t), 0.45f * (1f - t), Mathf.Lerp(1f, 0.25f, t));
+                    }
                 }
                 yield return null;
             }
@@ -134,6 +142,7 @@ namespace Lootopia
             if (sr != null) sr.color = Color.white;
             controller?.CancelDash(false);
             combat?.CancelActiveSkills(false);
+            spriteAnimator?.ResetAnimationState();
             controller?.Respawn();
             OnHealthChanged?.Invoke(CurrentHp, maxHp);
             flashRoutine = StartCoroutine(InvulnBlink(invulnTimer));
@@ -150,6 +159,7 @@ namespace Lootopia
             if (sr != null) sr.color = Color.white;
             controller?.CancelDash(true);
             combat?.CancelActiveSkills(true);
+            spriteAnimator?.ResetAnimationState();
             controller?.Respawn();
             OnHealthChanged?.Invoke(CurrentHp, maxHp);
         }

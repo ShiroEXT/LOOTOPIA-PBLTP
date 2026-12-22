@@ -863,10 +863,11 @@ namespace Lootopia.Editor
                 glowList.Add(gsr);
             }
 
-            // Characters: Julian centered in open foreground between Left Nav & Right Leaderboard + Merchant NPC at stall
-            Sprite julian0 = LoadSprite($"{ArtDir}/Characters/julian_idle_0.png");
-            Sprite julian1 = LoadSprite($"{ArtDir}/Characters/julian_idle_1.png");
-            var julianGo = CreateProp(worldRoot.transform, "Julian_MenuHero", julian0, 0.25f, RoadSurfaceY, "Characters", 5, 1.08f);
+            // Characters: New Main Character centered in open foreground between Left Nav & Right Leaderboard + Merchant NPC at stall
+            ConfigureNewPlayerSprites();
+            Sprite[] playerIdleSprites = LoadIndexedSprites("Assets/Sprites/Characters/Player/Sprites/Idle/player_idle_", 5);
+            Sprite julian0 = playerIdleSprites.Length > 0 ? playerIdleSprites[0] : LoadSprite($"{ArtDir}/Characters/julian_idle_0.png");
+            var julianGo = CreateProp(worldRoot.transform, "Julian_MenuHero", julian0, 0.25f, RoadSurfaceY, "Characters", 5, 1.12f);
             var julianSr = julianGo != null ? julianGo.GetComponent<SpriteRenderer>() : null;
 
             Sprite merch0 = LoadSprite($"{ArtDir}/Characters/npc_merchant_0.png");
@@ -1413,9 +1414,18 @@ namespace Lootopia.Editor
             spClouds.arraySize = cloudList.Count;
             for (int i = 0; i < cloudList.Count; i++) spClouds.GetArrayElementAtIndex(i).objectReferenceValue = cloudList[i];
             soAmb.FindProperty("julianRenderer").objectReferenceValue = julianSr;
-            var spJ = soAmb.FindProperty("julianIdleFrames"); spJ.arraySize = 2;
-            spJ.GetArrayElementAtIndex(0).objectReferenceValue = julian0;
-            spJ.GetArrayElementAtIndex(1).objectReferenceValue = julian1;
+            var spJ = soAmb.FindProperty("julianIdleFrames");
+            if (playerIdleSprites.Length > 0)
+            {
+                spJ.arraySize = playerIdleSprites.Length;
+                for (int i = 0; i < playerIdleSprites.Length; i++) spJ.GetArrayElementAtIndex(i).objectReferenceValue = playerIdleSprites[i];
+                soAmb.FindProperty("idleFrameRate").floatValue = 5.5f;
+            }
+            else
+            {
+                spJ.arraySize = 1;
+                spJ.GetArrayElementAtIndex(0).objectReferenceValue = julian0;
+            }
             soAmb.FindProperty("merchantRenderer").objectReferenceValue = merchSr;
             var spM = soAmb.FindProperty("merchantIdleFrames"); spM.arraySize = 2;
             spM.GetArrayElementAtIndex(0).objectReferenceValue = merch0;
@@ -2111,6 +2121,150 @@ namespace Lootopia.Editor
             EditorUtility.SetDirty(mat);
             AssetDatabase.SaveAssets();
             return mat;
+        }
+
+        [MenuItem("Lootopia/6. Apply New Player Character Sprites")]
+        public static void ApplyNewPlayerCharacterSprites()
+        {
+            ConfigureNewPlayerSprites();
+
+            const string baseDir = "Assets/Sprites/Characters/Player/Sprites";
+            Sprite[] idle = LoadIndexedSprites($"{baseDir}/Idle/player_idle_", 5);
+            Sprite[] run = LoadIndexedSprites($"{baseDir}/Run/player_run_", 4);
+            Sprite[] jump = LoadIndexedSprites($"{baseDir}/Jump/player_jump_", 3);
+            Sprite[] dash = LoadIndexedSprites($"{baseDir}/Dash/player_dash_", 3);
+            Sprite[] hurt = LoadIndexedSprites($"{baseDir}/Hurt/player_hurt_", 5);
+            Sprite[] death = LoadIndexedSprites($"{baseDir}/Death/player_death_", 10);
+            Sprite[] atk1 = LoadIndexedSprites($"{baseDir}/Attack1/player_attack1_", 6);
+            Sprite[] atk2 = LoadIndexedSprites($"{baseDir}/Attack2/player_attack2_", 6);
+            Sprite[] ult = LoadIndexedSprites($"{baseDir}/Ultimate/player_ultimate_", 16);
+
+            // 1. Update Julian.prefab directly
+            const string prefabPath = "Assets/Lootopia/Prefabs/Julian.prefab";
+            var prefabRoot = PrefabUtility.LoadPrefabContents(prefabPath);
+            if (prefabRoot != null)
+            {
+                ApplySpritesToPlayerObject(prefabRoot, idle, run, jump, dash, hurt, death, atk1, atk2, ult);
+                PrefabUtility.SaveAsPrefabAsset(prefabRoot, prefabPath);
+                PrefabUtility.UnloadPrefabContents(prefabRoot);
+            }
+
+            // 2. Update Julian in LootopiaCity.unity
+            var prevScene = EditorSceneManager.GetActiveScene().path;
+            EditorSceneManager.OpenScene("Assets/Lootopia/Scenes/LootopiaCity.unity");
+            var player = Object.FindFirstObjectByType<PlayerController2D>();
+            if (player != null)
+            {
+                ApplySpritesToPlayerObject(player.gameObject, idle, run, jump, dash, hurt, death, atk1, atk2, ult);
+                EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+                EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+            }
+
+            if (!string.IsNullOrEmpty(prevScene) && prevScene != "Assets/Lootopia/Scenes/LootopiaCity.unity")
+            {
+                EditorSceneManager.OpenScene(prevScene);
+            }
+
+            Debug.Log($"[LootopiaSceneBuilder] Applied new player sprites: idle={idle.Length}, run={run.Length}, jump={jump.Length}, dash={dash.Length}, hurt={hurt.Length}, death={death.Length}, atk1={atk1.Length}, atk2={atk2.Length}, ult={ult.Length}");
+        }
+
+        private static void ConfigureNewPlayerSprites()
+        {
+            const string baseDir = "Assets/Sprites/Characters/Player/Sprites";
+            ConfigurePlayerSpriteFolder($"{baseDir}/Idle", 180f, new Vector2(0.50f, 20f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Run", 180f, new Vector2(0.50f, 20f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Jump", 180f, new Vector2(0.50f, 20f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Dash", 180f, new Vector2(0.50f, 20f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Hurt", 180f, new Vector2(0.50f, 20f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Death", 180f, new Vector2(0.50f, 20f / 320f), 512);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Attack1", 180f, new Vector2(160f / 800f, 90f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Attack2", 180f, new Vector2(160f / 800f, 90f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{baseDir}/Ultimate", 180f, new Vector2(160f / 2960f, 110f / 800f), 4096);
+        }
+
+        private static void ConfigurePlayerSpriteFolder(string folderPath, float ppu, Vector2 pivot, int maxSize)
+        {
+            if (!Directory.Exists(folderPath)) return;
+            string[] files = Directory.GetFiles(folderPath, "*.png");
+            for (int i = 0; i < files.Length; i++)
+            {
+                string assetPath = files[i].Replace('\\', '/');
+                var ti = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (ti == null) continue;
+
+                var settings = new TextureImporterSettings();
+                ti.ReadTextureSettings(settings);
+                bool changed = false;
+
+                if (ti.textureType != TextureImporterType.Sprite) { ti.textureType = TextureImporterType.Sprite; changed = true; }
+                if (ti.spriteImportMode != SpriteImportMode.Single) { ti.spriteImportMode = SpriteImportMode.Single; changed = true; }
+                if (ti.filterMode != FilterMode.Point) { ti.filterMode = FilterMode.Point; changed = true; }
+                if (ti.textureCompression != TextureImporterCompression.Uncompressed) { ti.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
+                if (ti.mipmapEnabled) { ti.mipmapEnabled = false; changed = true; }
+                if (ti.maxTextureSize != maxSize) { ti.maxTextureSize = maxSize; changed = true; }
+                if (!Mathf.Approximately(ti.spritePixelsPerUnit, ppu)) { ti.spritePixelsPerUnit = ppu; changed = true; }
+                if (Vector2.Distance(ti.spritePivot, pivot) > 0.002f)
+                {
+                    settings.spriteAlignment = (int)SpriteAlignment.Custom;
+                    settings.spritePivot = pivot;
+                    ti.SetTextureSettings(settings);
+                    changed = true;
+                }
+
+                if (changed) ti.SaveAndReimport();
+            }
+        }
+
+        private static Sprite[] LoadIndexedSprites(string prefix, int count)
+        {
+            var list = new System.Collections.Generic.List<Sprite>(count);
+            for (int i = 0; i < count; i++)
+            {
+                var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{prefix}{i}.png");
+                if (sp != null) list.Add(sp);
+            }
+            return list.ToArray();
+        }
+
+        private static void ApplySpritesToPlayerObject(
+            GameObject playerGo,
+            Sprite[] idle, Sprite[] run, Sprite[] jump, Sprite[] dash,
+            Sprite[] hurt, Sprite[] death, Sprite[] atk1, Sprite[] atk2, Sprite[] ult)
+        {
+            var sr = playerGo.GetComponent<SpriteRenderer>();
+            if (sr != null && idle.Length > 0) sr.sprite = idle[0];
+
+            var anim = playerGo.GetComponent<PlayerSpriteAnimator>();
+            if (anim != null)
+            {
+                var so = new SerializedObject(anim);
+                SetSpriteArrayProp(so, "idleFrames", idle);
+                SetSpriteArrayProp(so, "runFrames", run);
+                SetSpriteArrayProp(so, "jumpFrames", jump);
+                so.FindProperty("jumpSprite").objectReferenceValue = jump.Length > 0 ? jump[0] : null;
+                so.FindProperty("fallSprite").objectReferenceValue = jump.Length > 0 ? jump[jump.Length - 1] : null;
+                SetSpriteArrayProp(so, "dashFrames", dash);
+                SetSpriteArrayProp(so, "attack1Frames", atk1);
+                SetSpriteArrayProp(so, "attack2Frames", atk2);
+                SetSpriteArrayProp(so, "powerStrikeFrames", ult);
+                SetSpriteArrayProp(so, "hurtFrames", hurt);
+                SetSpriteArrayProp(so, "deathFrames", death);
+                so.FindProperty("idleFps").floatValue = 6f;
+                so.FindProperty("runFps").floatValue = 10f;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(anim);
+            }
+        }
+
+        private static void SetSpriteArrayProp(SerializedObject so, string propName, Sprite[] sprites)
+        {
+            var sp = so.FindProperty(propName);
+            if (sp == null) return;
+            sp.arraySize = sprites != null ? sprites.Length : 0;
+            for (int i = 0; i < sp.arraySize; i++)
+            {
+                sp.GetArrayElementAtIndex(i).objectReferenceValue = sprites[i];
+            }
         }
 
         private static Sprite LoadSprite(string assetPath)
