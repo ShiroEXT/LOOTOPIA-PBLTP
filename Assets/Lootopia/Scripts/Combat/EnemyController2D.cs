@@ -41,6 +41,7 @@ namespace Lootopia
         [SerializeField] private Sprite[] hurtFrames;
         [SerializeField] private Sprite[] deathFrames;
         [SerializeField] private Sprite[] projectileFrames;
+        [SerializeField] private bool spriteFacesLeftByDefault;
         [SerializeField] private float idleFps = 6f;
         [SerializeField] private float moveFps = 9f;
         [SerializeField] private float attackFps = 12f;
@@ -73,6 +74,8 @@ namespace Lootopia
         public float MaxBossCooldown => bossMaxAttackCooldown;
         public float HomeX => homePosition.x;
         public ItemId DropItem => dropItem;
+        public bool DefaultFacesLeft => spriteFacesLeftByDefault || enemyType == EnemyType.Slime || enemyType == EnemyType.Goblin;
+        public float FacingDirection { get; private set; } = 1f;
 
         private Rigidbody2D rb;
         private SpriteRenderer sr;
@@ -127,6 +130,18 @@ namespace Lootopia
             }
             BuildHealthBar();
             UpdateHealthBar();
+            SetFacingDirection(patrolDir);
+        }
+
+        private void SetFacingDirection(float dirX)
+        {
+            if (Mathf.Abs(dirX) < 0.01f) return;
+            FacingDirection = dirX > 0f ? 1f : -1f;
+            if (sr != null)
+            {
+                bool wantsLeft = FacingDirection < 0f;
+                sr.flipX = DefaultFacesLeft ? !wantsLeft : wantsLeft;
+            }
         }
 
         private void OnEnable()
@@ -315,10 +330,7 @@ namespace Lootopia
                 rb.linearVelocity = new Vector2(dirX * moveSpeed, vy);
             }
 
-            if (sr != null)
-            {
-                sr.flipX = dirX < 0f;
-            }
+            SetFacingDirection(Mathf.Abs(rb.linearVelocity.x) > 0.05f ? rb.linearVelocity.x : dirX);
         }
 
         private void OnCollisionStay2D(Collision2D collision)
@@ -558,6 +570,7 @@ namespace Lootopia
                 sr.color = Color.white;
             }
             if (enemyCol != null) enemyCol.enabled = true;
+            SetFacingDirection(patrolDir);
             UpdateHealthBar();
         }
 
@@ -663,7 +676,7 @@ namespace Lootopia
             IsTelegraphing = true;
             isAttackAnimActive = true;
             attackAnimTimer = 0f;
-            if (sr != null) sr.flipX = dirX < 0f;
+            SetFacingDirection(dirX);
 
             float t = 0f;
             while (t < 0.22f)
@@ -693,9 +706,9 @@ namespace Lootopia
             IsTelegraphing = true;
             isAttackAnimActive = true;
             attackAnimTimer = 0f;
+            SetFacingDirection(dirX);
             if (sr != null)
             {
-                sr.flipX = dirX < 0f;
                 sr.color = new Color(1f, 0.65f, 0.65f, 1f);
             }
 
@@ -729,9 +742,9 @@ namespace Lootopia
             IsTelegraphing = true;
             isAttackAnimActive = true;
             attackAnimTimer = 0f;
+            SetFacingDirection(dirX);
             if (sr != null)
             {
-                sr.flipX = dirX < 0f;
                 sr.color = new Color(1f, 0.78f, 0.56f, 1f);
             }
 
@@ -789,9 +802,9 @@ namespace Lootopia
         {
             isSpecialActionRunning = true;
             IsTelegraphing = true;
+            SetFacingDirection(dirX);
             if (sr != null)
             {
-                sr.flipX = dirX < 0f;
                 sr.color = tint;
             }
 
@@ -863,7 +876,7 @@ namespace Lootopia
             isAttackAnimActive = true;
             attackAnimTimer = 0f;
             FlameAoECount++;
-            if (sr != null) sr.flipX = dirX < 0f;
+            SetFacingDirection(dirX);
 
             // 1. Preparation / telegraph (0.48s): readable crimson-gold ground warning ahead of Boss
             const float aoeWidth = 4.4f;
@@ -948,7 +961,7 @@ namespace Lootopia
             isAttackAnimActive = true;
             attackAnimTimer = 0f;
             HeavySlamCount++;
-            if (sr != null) sr.flipX = dirX < 0f;
+            SetFacingDirection(dirX);
 
             // 1. Preparation / telegraph (0.60s): Boss rises up while showing wide centered ground impact zone
             const float slamWidth = 6.8f;
@@ -1099,7 +1112,8 @@ namespace Lootopia
 
         private void OnDrawGizmosSelected()
         {
-            float dirX = (sr != null && sr.flipX) ? -1f : 1f;
+            bool visuallyLeft = sr != null && (DefaultFacesLeft ? !sr.flipX : sr.flipX);
+            float dirX = visuallyLeft ? -1f : 1f;
             Gizmos.color = new Color(1f, 0.78f, 0.2f, 0.45f);
             Gizmos.DrawWireSphere(transform.position + Vector3.up * 0.6f, detectRange);
 
