@@ -284,15 +284,7 @@ namespace Lootopia
             if (runSubmittedToLeaderboard) return;
             runSubmittedToLeaderboard = true;
             float finalLumen = Wallet != null ? Wallet.LumenBalance : 0f;
-            LeaderboardManager.EnsureInstance().SubmitCompletedRun(
-                CurrentRunId,
-                finalLumen,
-                outcome,
-                monstersDefeatedCount,
-                CompletedMilestonesCount,
-                TotalCombatIncome,
-                TradingRealizedPnL,
-                totalLumenSpent);
+            LeaderboardManager.EnsureInstance().RecordCompletedRun(CurrentRunId, finalLumen, outcome);
         }
 
         public void RetryGame()

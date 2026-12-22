@@ -9,90 +9,53 @@ namespace Lootopia
         Victory = 1
     }
 
+    /// <summary>
+    /// Persistent local record for one completed Lootopia run.
+    /// Rank is intentionally NOT stored here — it is computed dynamically from sorting
+    /// (Final Lumen descending, AchievedAtTicks ascending as deterministic tie-breaker).
+    /// </summary>
     [Serializable]
-    public class LeaderboardEntry
-    {
-        public int rank;
-        public string playerId;
-        public string nickname;
-        public float finalLumenBalance;
-        public string outcome;
-        public string updatedAtUtc;
-    }
-
-    [Serializable]
-    public class LeaderboardRunSubmission
+    public class OfflineLeaderboardRecord
     {
         public string runId;
-        public string playerId;
         public string nickname;
-        public float finalLumenBalance;
+        public float finalLumen;
+        public long achievedAtTicks;
+        public string achievedAtUtc;
         public string outcome;
-        public int monstersDefeated;
-        public int dungeonsCleared;
-        public float combatIncome;
-        public float realizedTradingPnL;
-        public float totalLumenSpent;
-        public string submittedAtUtc;
     }
 
+    /// <summary>
+    /// Versioned JSON container persisted in Application.persistentDataPath.
+    /// Supports schema evolution without discarding older local entries.
+    /// </summary>
     [Serializable]
-    public class LeaderboardFetchResponseDto
+    public class OfflineLeaderboardStore
     {
-        public LeaderboardEntry[] topEntries;
-        public LeaderboardEntry currentPlayerEntry;
-        public int totalPlayers;
-        public string serverTimeUtc;
+        public int schemaVersion = 1;
+        public List<OfflineLeaderboardRecord> entries = new List<OfflineLeaderboardRecord>();
+        public List<string> recordedRunIds = new List<string>();
     }
 
-    [Serializable]
-    public class LeaderboardSubmitResponseDto
+    /// <summary>
+    /// Read-only view row rendered in the Main Menu Offline Leaderboard table.
+    /// Rank is strictly the 1..10 positional order after sorting (no tier/league ranks).
+    /// </summary>
+    public readonly struct RankedLeaderboardRow
     {
-        public bool accepted;
-        public bool duplicate;
-        public int rank;
-        public float bestLumenBalance;
-        public string message;
-    }
+        public readonly int Rank;
+        public readonly string Nickname;
+        public readonly float FinalLumen;
+        public readonly string RunId;
+        public readonly long AchievedAtTicks;
 
-    [Serializable]
-    public class LeaderboardResetResponseDto
-    {
-        public bool reset;
-        public string message;
-    }
-
-    [Serializable]
-    public class LeaderboardQueueEnvelope
-    {
-        public List<LeaderboardRunSubmission> pendingSubmissions = new List<LeaderboardRunSubmission>();
-        public List<string> submittedRunIds = new List<string>();
-    }
-
-    public class LeaderboardFetchResult
-    {
-        public bool Success;
-        public bool IsBackendConfigured;
-        public bool IsOffline;
-        public string ErrorMessage;
-        public List<LeaderboardEntry> TopEntries = new List<LeaderboardEntry>();
-        public LeaderboardEntry CurrentPlayerEntry;
-        public int TotalPlayers;
-    }
-
-    public class LeaderboardSubmitResult
-    {
-        public bool Success;
-        public bool QueuedOffline;
-        public bool DuplicateRejected;
-        public int UpdatedRank;
-        public string ErrorMessage;
-    }
-
-    public class LeaderboardResetResult
-    {
-        public bool Success;
-        public bool IsBackendConfigured;
-        public string ErrorMessage;
+        public RankedLeaderboardRow(int rank, string nickname, float finalLumen, string runId, long achievedAtTicks)
+        {
+            Rank = rank;
+            Nickname = nickname;
+            FinalLumen = finalLumen;
+            RunId = runId;
+            AchievedAtTicks = achievedAtTicks;
+        }
     }
 }
