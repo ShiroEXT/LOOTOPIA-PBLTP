@@ -315,8 +315,8 @@ MonoBehaviour:
   runFps: 10
   jumpFps: 8
   dashFps: 14
-  attackFps: 20
-  powerStrikeFps: 24
+  attackFps: 18
+  powerStrikeFps: 18.6
   hurtFps: 14
   deathFps: 14
 --- !u!114 &8417148942115242761
@@ -346,15 +346,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Lootopia.PlayerCombat
   attackDamage: 25
-  attackRange: 1.65
+  attackRange: 3.25
   attackRadius: 0.95
-  attackCooldown: 0.32
+  attackStartOffsetX: 0.45
+  attack1Height: 1.5
+  attack2Height: 1.95
+  attackStartupSeconds: 0.11
+  attackActiveSeconds: 0.17
+  attackCooldown: 0.34
   comboWindow: 0.85
   knockbackForce: 7.5
   slashSprite: {fileID: 21300000, guid: 8a6ae56fe3560b74bb8cf63c62ddf478, type: 3}
   powerStrikeDamageMultiplier: 3
   powerStrikeCooldown: 8
-  powerStrikeRange: 3.4
-  powerStrikeHeight: 2.2
+  powerStrikeRange: 6.4
+  powerStrikeStartOffsetX: 0.4
+  powerStrikeHeight: 2.6
+  powerStrikeStartupSeconds: 0.28
+  powerStrikeActiveSeconds: 0.22
+  powerStrikeRecoverySeconds: 0.36
   powerStrikeKnockback: 10.5
   powerStrikeSprite: {fileID: 21300000, guid: 724a0381dc43f7241a0c07cbb8362e5e, type: 3}
+  showHitboxGizmos: 1

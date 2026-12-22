@@ -32,8 +32,8 @@ namespace Lootopia
         [SerializeField] private float runFps = 10f;
         [SerializeField] private float jumpFps = 8f;
         [SerializeField] private float dashFps = 14f;
-        [SerializeField] private float attackFps = 20f;
-        [SerializeField] private float powerStrikeFps = 24f;
+        [SerializeField] private float attackFps = 18f;
+        [SerializeField] private float powerStrikeFps = 18.6f;
         [SerializeField] private float hurtFps = 14f;
         [SerializeField] private float deathFps = 14f;
 

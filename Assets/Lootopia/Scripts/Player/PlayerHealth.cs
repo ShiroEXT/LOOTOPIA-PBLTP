@@ -70,6 +70,7 @@ namespace Lootopia
             {
                 IsDead = true;
                 invulnTimer = 0f;
+                controller?.SetSkillMovementLock(false);
                 controller?.CancelDash(false);
                 combat?.CancelActiveSkills(false);
                 spriteAnimator?.PlayDeath();
