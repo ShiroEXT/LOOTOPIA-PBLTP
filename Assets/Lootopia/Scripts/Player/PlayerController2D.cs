@@ -48,6 +48,7 @@ namespace Lootopia
         public Vector3 CheckpointPosition => hasCheckpoint ? checkpointPosition : (spawnPoint != null ? spawnPoint.position : Vector3.zero);
 
         public bool IsDashing { get; private set; }
+        public bool IsSkillMovementLocked => skillMovementLocked;
         public int MaxDashCharges => Mathf.Max(1, maxDashCharges);
         public int AvailableDashCharges
         {
@@ -109,6 +110,8 @@ namespace Lootopia
         private float timeSinceJump = 999f;
         private float knockbackLockTimer;
         private bool isDroppingThrough;
+        private bool skillMovementLocked;
+        private float skillLockSafetyTimer;
 
         // Dash runtime state (3 independent 2-second charge cooldown slots)
         private float dashActiveTimer;
@@ -167,8 +170,20 @@ namespace Lootopia
         private void OnDisable()
         {
             LootopiaInputManager.OnBindingsChanged -= RebuildInputActions;
+            SetSkillMovementLock(false);
             CancelDash(false);
             DisposeInputActions();
+        }
+
+        public void SetSkillMovementLock(bool locked, float maxSafetyDuration = 1.25f)
+        {
+            skillMovementLocked = locked;
+            skillLockSafetyTimer = locked ? Mathf.Max(0.15f, maxSafetyDuration) : 0f;
+            if (locked)
+            {
+                jumpBufferCounter = 0f;
+                if (IsDashing) StopDash();
+            }
         }
 
         private void RebuildInputActions()
@@ -237,6 +252,22 @@ namespace Lootopia
                 }
             }
 
+            if (skillMovementLocked)
+            {
+                if (playerHealth != null && playerHealth.IsDead)
+                {
+                    SetSkillMovementLock(false);
+                }
+                else
+                {
+                    skillLockSafetyTimer -= dt;
+                    if (skillLockSafetyTimer <= 0f)
+                    {
+                        SetSkillMovementLock(false);
+                    }
+                }
+            }
+
             if (useAutomatedInput)
             {
                 moveInput = autoMove;
@@ -253,11 +284,20 @@ namespace Lootopia
             }
 
             float rawMove = moveAction != null ? moveAction.ReadValue<float>() : 0f;
-            moveInput = LootopiaInputManager.Instance != null
+            float processedMove = LootopiaInputManager.Instance != null
                 ? LootopiaInputManager.Instance.ProcessHorizontalInput(rawMove, moveAction?.activeControl)
                 : Mathf.Clamp(rawMove, -1f, 1f);
             downHeld = downAction != null && downAction.IsPressed();
 
+            if (skillMovementLocked)
+            {
+                // Keep reading input without moving or flipping character while Power Strike lock is active
+                moveInput = 0f;
+                jumpBufferCounter = 0f;
+                return;
+            }
+
+            moveInput = processedMove;
             if (moveInput > 0.05f) FacingRight = true;
             else if (moveInput < -0.05f) FacingRight = false;
 
@@ -373,7 +413,7 @@ namespace Lootopia
             float newVx = rb.linearVelocity.x;
             if (knockbackLockTimer <= 0f)
             {
-                float targetVx = moveInput * moveSpeed;
+                float targetVx = skillMovementLocked ? 0f : moveInput * moveSpeed;
                 float rate = Mathf.Abs(targetVx) > 0.01f ? acceleration : deceleration;
                 if (!IsGrounded)
                 {
@@ -389,13 +429,16 @@ namespace Lootopia
             float newVy = Mathf.Max(rb.linearVelocity.y, -maxFallSpeed);
             rb.linearVelocity = new Vector2(newVx, newVy);
 
-            if (moveInput > 0.05f)
+            if (!skillMovementLocked)
             {
-                FacingRight = true;
-            }
-            else if (moveInput < -0.05f)
-            {
-                FacingRight = false;
+                if (moveInput > 0.05f)
+                {
+                    FacingRight = true;
+                }
+                else if (moveInput < -0.05f)
+                {
+                    FacingRight = false;
+                }
             }
 
             if (spriteRenderer != null)
@@ -412,7 +455,7 @@ namespace Lootopia
         public bool TryPerformDash()
         {
             EnsureDashChargeSlots();
-            if (IsDashing) return false;
+            if (IsDashing || skillMovementLocked) return false;
             if (playerHealth != null && playerHealth.IsDead) return false;
             var gsm = GameStateManager.Instance;
             if (gsm != null && (gsm.CurrentState != GameState.Playing || gsm.IsGameplayBlocked)) return false;
@@ -551,6 +594,7 @@ namespace Lootopia
 
         public void TeleportTo(Vector3 position, bool facingRight)
         {
+            SetSkillMovementLock(false);
             if (IsDashing) StopDash();
             FacingRight = facingRight;
             if (spriteRenderer != null) spriteRenderer.flipX = !FacingRight;
@@ -575,6 +619,7 @@ namespace Lootopia
 
         public void Respawn()
         {
+            SetSkillMovementLock(false);
             if (IsDashing) StopDash();
             Vector3 targetPos = CheckpointPosition;
             transform.position = targetPos;

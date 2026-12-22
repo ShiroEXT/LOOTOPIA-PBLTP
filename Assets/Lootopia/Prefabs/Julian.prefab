@@ -119,12 +119,12 @@ SpriteRenderer:
   m_SortingLayer: 4
   m_SortingOrder: 5
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: 6f5d81523c90f0643a843509148f5a99, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 2e11369435116514a89a19c432df02a2, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1.5}
+  m_Size: {x: 1.7777778, y: 1.7777778}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -243,17 +243,82 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Lootopia.PlayerSpriteAnimator
   controller: {fileID: 887499484777060408}
   idleFrames:
-  - {fileID: 21300000, guid: 6f5d81523c90f0643a843509148f5a99, type: 3}
-  - {fileID: 21300000, guid: b31931c55d1326e49883a45b56a797f9, type: 3}
+  - {fileID: 21300000, guid: 2e11369435116514a89a19c432df02a2, type: 3}
+  - {fileID: 21300000, guid: 707ddf02118532c479825f290bb6d2d2, type: 3}
+  - {fileID: 21300000, guid: ae154426ac6de8f4cbc475e79a7356b8, type: 3}
+  - {fileID: 21300000, guid: 30b2e808c3062b841b74328773896659, type: 3}
+  - {fileID: 21300000, guid: 575c362fa258d8248a4bbf9bc1eaaf8a, type: 3}
   runFrames:
-  - {fileID: 21300000, guid: c91895cba2ec2a74983bfe0d4ed6e632, type: 3}
-  - {fileID: 21300000, guid: 1524e72124400734d8aa971c7bc96c92, type: 3}
-  - {fileID: 21300000, guid: 3784962885d5693449c49271e14167c2, type: 3}
-  - {fileID: 21300000, guid: f8084e8b06a344047a5618ad15f958e0, type: 3}
-  jumpSprite: {fileID: 21300000, guid: 658b93902728b8241a7d30b8fd2cd0f1, type: 3}
-  fallSprite: {fileID: 21300000, guid: 2b3c90dd554091b4f84c268704399dae, type: 3}
-  idleFps: 3
+  - {fileID: 21300000, guid: d499fffb96026fa42b677ed4079e3ecf, type: 3}
+  - {fileID: 21300000, guid: 6141ae778d93e2840838797e8473500c, type: 3}
+  - {fileID: 21300000, guid: f7cd59a54c5cc58418c42b4aefbb7139, type: 3}
+  - {fileID: 21300000, guid: daba8cba796d15c48b2a7230d1bd85ee, type: 3}
+  jumpFrames:
+  - {fileID: 21300000, guid: 5fdbba9981545f141b2ab1f3286b5d58, type: 3}
+  - {fileID: 21300000, guid: c4e7da1df83a7ee4597ae824db226871, type: 3}
+  - {fileID: 21300000, guid: 04946bf83582e4d499e949cae2258d23, type: 3}
+  jumpSprite: {fileID: 21300000, guid: 5fdbba9981545f141b2ab1f3286b5d58, type: 3}
+  fallSprite: {fileID: 21300000, guid: 04946bf83582e4d499e949cae2258d23, type: 3}
+  dashFrames:
+  - {fileID: 21300000, guid: 79d7234febb6c8a4f92bedcfb894bb81, type: 3}
+  - {fileID: 21300000, guid: 3ce847236e47aa44bacd030352bb84ea, type: 3}
+  - {fileID: 21300000, guid: dbc359d963f669d49a04a5a2919c601b, type: 3}
+  attack1Frames:
+  - {fileID: 21300000, guid: 617f79e65684a2c49a9679fdda2bcaba, type: 3}
+  - {fileID: 21300000, guid: 1a9c587fcf4540749b0da5c28fb50bf8, type: 3}
+  - {fileID: 21300000, guid: 0780692230348ac41af3e568cd250e69, type: 3}
+  - {fileID: 21300000, guid: 8ce9b831d69495d4487a1b1f34e306e7, type: 3}
+  - {fileID: 21300000, guid: e8ac0f9c256cf5b46be3c53958e354b1, type: 3}
+  - {fileID: 21300000, guid: 7b1c0a8ce504ac74d8dfbf611027d8f4, type: 3}
+  attack2Frames:
+  - {fileID: 21300000, guid: ff74ba6b89dcac748989d7b396a88fd1, type: 3}
+  - {fileID: 21300000, guid: 46cca91fb6602614c91dbad7e1469546, type: 3}
+  - {fileID: 21300000, guid: 50863d9cd0309884fb79998a8ba4bb6d, type: 3}
+  - {fileID: 21300000, guid: 86a468eff981d6e488fb213801a07164, type: 3}
+  - {fileID: 21300000, guid: e3252700b9f0be94bab76364ba5b87f7, type: 3}
+  - {fileID: 21300000, guid: 3fddb2558589fd240881ffcb8001794d, type: 3}
+  powerStrikeFrames:
+  - {fileID: 21300000, guid: 6076b0b9cb1ead3499d5f88c68f38356, type: 3}
+  - {fileID: 21300000, guid: 874ff14745a7a0444be376d7e349aaf2, type: 3}
+  - {fileID: 21300000, guid: 3c0929948dc69234e8b7ed8c492fe3ef, type: 3}
+  - {fileID: 21300000, guid: 33f68fa085e1675469c6c9880815acaa, type: 3}
+  - {fileID: 21300000, guid: ba060346b0965814ea1d40dd720dc8c5, type: 3}
+  - {fileID: 21300000, guid: 5449a2ee888dba045b1becb5c042f5b4, type: 3}
+  - {fileID: 21300000, guid: 42935efe09953b246b86c00dfb967316, type: 3}
+  - {fileID: 21300000, guid: 0c2c50687d89a33498fa66ab067bdf8b, type: 3}
+  - {fileID: 21300000, guid: 7c2e9a23a7d807f479eb19e5a513b558, type: 3}
+  - {fileID: 21300000, guid: 9183875584be8e141807c2930283a6cb, type: 3}
+  - {fileID: 21300000, guid: 1ee33858c50bf5a4992249820e5fdf71, type: 3}
+  - {fileID: 21300000, guid: 9662bda545405f04a82216b7fe38c16c, type: 3}
+  - {fileID: 21300000, guid: 88cdfdc0f4416184d96daae01fb23462, type: 3}
+  - {fileID: 21300000, guid: 24efb806425d5384bb53fbf9718e5077, type: 3}
+  - {fileID: 21300000, guid: eb897804b7a9a3c4599577d10770ab91, type: 3}
+  - {fileID: 21300000, guid: 8e7fb9c7bc718364a907eec08a370ffd, type: 3}
+  hurtFrames:
+  - {fileID: 21300000, guid: 89bae5d33fbe08b4da1c0b7b4003fb2e, type: 3}
+  - {fileID: 21300000, guid: 3999b89885ba46d4bb1d6b62fe4c2fab, type: 3}
+  - {fileID: 21300000, guid: eb59cb91dfc28f04883ab7ec65d40200, type: 3}
+  - {fileID: 21300000, guid: a45b45c7567ce254cabe54d25090f91a, type: 3}
+  - {fileID: 21300000, guid: ba464fb4c3ab3f247a11129a6792c4a2, type: 3}
+  deathFrames:
+  - {fileID: 21300000, guid: c1f5b5b3890002a4285cb88eeb1abc99, type: 3}
+  - {fileID: 21300000, guid: c4ead1c44441876499a92a2e0df3df97, type: 3}
+  - {fileID: 21300000, guid: 73510bd98d91e0142a6871535a3b061e, type: 3}
+  - {fileID: 21300000, guid: c8c0fbd692600c64b94cf0f8104a10d7, type: 3}
+  - {fileID: 21300000, guid: 7dfae20591e0c7f4d97b8b027c652494, type: 3}
+  - {fileID: 21300000, guid: cac6e9386fb67d3448d8b56f86f2c16d, type: 3}
+  - {fileID: 21300000, guid: 15b464fe8552be24ba7aee1afd17a82c, type: 3}
+  - {fileID: 21300000, guid: d04b67f1cea073d4b825feed66267edd, type: 3}
+  - {fileID: 21300000, guid: 344c2c540c2d5714dbd8f607ac6c172d, type: 3}
+  - {fileID: 21300000, guid: 0e1425ea6c4ef3749b7075c91167e3e4, type: 3}
+  idleFps: 6
   runFps: 10
+  jumpFps: 8
+  dashFps: 14
+  attackFps: 18
+  powerStrikeFps: 18.6
+  hurtFps: 14
+  deathFps: 14
 --- !u!114 &8417148942115242761
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -281,15 +346,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Lootopia.PlayerCombat
   attackDamage: 25
-  attackRange: 1.65
+  attackRange: 3.25
   attackRadius: 0.95
-  attackCooldown: 0.32
+  attackStartOffsetX: 0.45
+  attack1Height: 1.5
+  attack2Height: 1.95
+  attackStartupSeconds: 0.11
+  attackActiveSeconds: 0.17
+  attackCooldown: 0.34
   comboWindow: 0.85
   knockbackForce: 7.5
   slashSprite: {fileID: 21300000, guid: 8a6ae56fe3560b74bb8cf63c62ddf478, type: 3}
   powerStrikeDamageMultiplier: 3
   powerStrikeCooldown: 8
-  powerStrikeRange: 3.4
-  powerStrikeHeight: 2.2
+  powerStrikeRange: 6.4
+  powerStrikeStartOffsetX: 0.4
+  powerStrikeHeight: 2.6
+  powerStrikeStartupSeconds: 0.28
+  powerStrikeActiveSeconds: 0.22
+  powerStrikeRecoverySeconds: 0.36
   powerStrikeKnockback: 10.5
   powerStrikeSprite: {fileID: 21300000, guid: 724a0381dc43f7241a0c07cbb8362e5e, type: 3}
+  showHitboxGizmos: 1

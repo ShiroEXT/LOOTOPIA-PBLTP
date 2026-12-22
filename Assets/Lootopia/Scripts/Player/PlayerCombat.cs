@@ -9,28 +9,49 @@ namespace Lootopia
     [RequireComponent(typeof(PlayerController2D))]
     public class PlayerCombat : MonoBehaviour
     {
-        [Header("Melee Attack & 3-Hit Combo")]
+        [Header("Melee Attack & 3-Hit Combo (Synced to 180-PPU Sword Frames)")]
         [SerializeField] private int attackDamage = 25;
-        [SerializeField] private float attackRange = 1.65f;
+        [SerializeField] private float attackRange = 3.25f;
         [SerializeField] private float attackRadius = 0.95f;
-        [SerializeField] private float attackCooldown = 0.28f;
+        [SerializeField] private float attackStartOffsetX = 0.45f;
+        [SerializeField] private float attack1Height = 1.50f;
+        [SerializeField] private float attack2Height = 1.95f;
+        [SerializeField] private float attackStartupSeconds = 0.11f;
+        [SerializeField] private float attackActiveSeconds = 0.17f;
+        [SerializeField] private float attackCooldown = 0.34f;
         [SerializeField] private float comboWindow = 0.85f;
         [SerializeField] private float knockbackForce = 7.5f;
         [SerializeField] private Sprite slashSprite;
 
-        [Header("Skill 2 — Power Strike (Key Q)")]
+        [Header("Skill 2 — Power Strike (Key Q, 3x Basic Attack + Movement Lock)")]
         [SerializeField] private int powerStrikeDamageMultiplier = LootopiaRules.PowerStrikeDamageMultiplier;
         [SerializeField] private float powerStrikeCooldown = LootopiaRules.PowerStrikeCooldownSeconds;
-        [SerializeField] private float powerStrikeRange = 3.4f;
-        [SerializeField] private float powerStrikeHeight = 2.2f;
+        [SerializeField] private float powerStrikeRange = 6.40f;
+        [SerializeField] private float powerStrikeStartOffsetX = 0.40f;
+        [SerializeField] private float powerStrikeHeight = 2.60f;
+        [SerializeField] private float powerStrikeStartupSeconds = 0.28f;
+        [SerializeField] private float powerStrikeActiveSeconds = 0.22f;
+        [SerializeField] private float powerStrikeRecoverySeconds = 0.36f;
         [SerializeField] private float powerStrikeKnockback = 10.5f;
         [SerializeField] private Sprite powerStrikeSprite;
+
+        [Header("Debug Visualization (Editor Scene View Only)")]
+        [SerializeField] private bool showHitboxGizmos = true;
 
         public int BasicAttackDamage => Mathf.Max(1, attackDamage);
         public int PowerStrikeDamageMultiplier => Mathf.Max(1, powerStrikeDamageMultiplier);
         public int PowerStrikeDamage => BasicAttackDamage * PowerStrikeDamageMultiplier;
         public float PowerStrikeCooldownRemaining => powerStrikeCooldownTimer;
         public float PowerStrikeCooldownDuration => Mathf.Max(0.01f, powerStrikeCooldown);
+        public float BasicAttackMaxReach => attackRange;
+        public float PowerStrikeMaxReach => powerStrikeRange;
+        public float PowerStrikeTotalLockDuration => powerStrikeStartupSeconds + powerStrikeActiveSeconds + powerStrikeRecoverySeconds;
+        public bool IsBasicAttackInProgress => basicAttackRoutine != null;
+        public bool IsBasicAttackHitboxActive => basicHitboxActive;
+        public bool IsPowerStrikeInProgress => powerStrikeRoutine != null;
+        public bool IsPowerStrikeHitboxActive => powerHitboxActive;
+        public int LastPowerStrikeHitCount { get; private set; }
+        public int LastBasicAttackHitCount { get; private set; }
 
         public void SetBasicAttackDamage(int newDamage)
         {
@@ -39,6 +60,7 @@ namespace Lootopia
 
         private PlayerController2D controller;
         private PlayerHealth playerHealth;
+        private PlayerSpriteAnimator spriteAnimator;
         private CameraFollow2D cameraFollow;
         private InputAction attackAction;
         private InputAction mouseAttackAction;
@@ -53,12 +75,19 @@ namespace Lootopia
         private GameObject powerWaveVisual;
         private SpriteRenderer powerWaveRenderer;
         private Coroutine powerWaveRoutine;
+        private Coroutine basicAttackRoutine;
+        private Coroutine powerStrikeRoutine;
+        private bool basicHitboxActive;
+        private bool powerHitboxActive;
+        private int activeBasicStep;
+        private float lockedAttackDir = 1f;
         private readonly List<Collider2D> overlapResults = new List<Collider2D>(16);
 
         private void Awake()
         {
             controller = GetComponent<PlayerController2D>();
             playerHealth = GetComponent<PlayerHealth>();
+            spriteAnimator = GetComponent<PlayerSpriteAnimator>();
             powerStrikeDamageMultiplier = LootopiaRules.PowerStrikeDamageMultiplier;
             powerStrikeCooldown = LootopiaRules.PowerStrikeCooldownSeconds;
             EnsureSlashVisual();
@@ -154,6 +183,11 @@ namespace Lootopia
                 }
             }
 
+            if (IsPowerStrikeInProgress)
+            {
+                return;
+            }
+
             bool pressedKey = false;
             if (attackAction != null && attackAction.WasPressedThisFrame())
             {
@@ -170,7 +204,7 @@ namespace Lootopia
             }
             bool pressedMouse = mouseAttackAction != null && mouseAttackAction.WasPressedThisFrame() && !IsPointerOverUI();
 
-            if ((pressedKey || pressedMouse) && cooldownTimer <= 0f)
+            if ((pressedKey || pressedMouse) && cooldownTimer <= 0f && !IsBasicAttackInProgress)
             {
                 PerformAttack();
             }
@@ -178,30 +212,124 @@ namespace Lootopia
 
         public int TriggerAutomatedAttack()
         {
+            if (IsPowerStrikeInProgress) return 0;
             cooldownTimer = 0f;
-            return PerformAttack();
+            int step = comboStep;
+            comboStep = (comboStep + 1) % 3;
+            comboResetTimer = comboWindow;
+            float dir = controller != null && !controller.FacingRight ? -1f : 1f;
+            GameStateManager.Instance?.Sfx?.Play(SfxType.Attack, step == 2 ? 0.95f : 0.8f);
+            spriteAnimator?.PlayAttack(step);
+            var hitSet = new HashSet<EnemyController2D>();
+            int hits = EvaluateBasicAttackBox(dir, step, hitSet);
+            LastBasicAttackHitCount = hits;
+            return hits;
         }
 
         public int PerformAttack()
         {
+            if (IsPowerStrikeInProgress || IsBasicAttackInProgress) return 0;
+
             int step = comboStep;
             comboStep = (comboStep + 1) % 3;
             comboResetTimer = comboWindow;
-            cooldownTimer = step == 2 ? attackCooldown * 1.25f : attackCooldown;
+            cooldownTimer = step == 2 ? attackCooldown * 1.18f : attackCooldown;
 
             float dir = controller != null && !controller.FacingRight ? -1f : 1f;
-            float stepReach = step == 2 ? attackRange * 0.80f : attackRange * 0.65f;
-            float stepRadius = step == 2 ? attackRadius * 1.18f : attackRadius;
-            Vector2 hitCenter = (Vector2)transform.position + new Vector2(dir * stepReach, 0.75f);
+            lockedAttackDir = dir;
+            activeBasicStep = step;
+            LastBasicAttackHitCount = 0;
 
             GameStateManager.Instance?.Sfx?.Play(SfxType.Attack, step == 2 ? 0.95f : 0.8f);
-            ShowSlash(dir, step);
-
-            Collider2D[] hits = Physics2D.OverlapCircleAll(hitCenter, stepRadius);
-            int enemiesHit = 0;
-            var hitSet = new HashSet<EnemyController2D>();
-            foreach (var col in hits)
+            spriteAnimator?.PlayAttack(step);
+            if (spriteAnimator == null || !spriteAnimator.HasAttackAnimations)
             {
+                ShowSlash(dir, step);
+            }
+
+            basicAttackRoutine = StartCoroutine(BasicAttackHitboxRoutine(dir, step));
+            return 0;
+        }
+
+        private IEnumerator BasicAttackHitboxRoutine(float dir, int step)
+        {
+            basicHitboxActive = false;
+            var hitSet = new HashSet<EnemyController2D>();
+
+            // 1. Startup (frames 0-1 windup: hitbox strictly OFF)
+            float startup = Mathf.Max(0f, attackStartupSeconds);
+            float t = 0f;
+            while (t < startup)
+            {
+                if (ShouldAbortCombatAction())
+                {
+                    basicHitboxActive = false;
+                    basicAttackRoutine = null;
+                    yield break;
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+
+            // 2. Active sword contact window (frames 2-4: hitbox ON, max 1 hit per enemy)
+            basicHitboxActive = true;
+            float active = Mathf.Max(0.04f, attackActiveSeconds);
+            float a = 0f;
+            bool shookFinisher = false;
+            while (a < active)
+            {
+                if (ShouldAbortCombatAction())
+                {
+                    basicHitboxActive = false;
+                    basicAttackRoutine = null;
+                    yield break;
+                }
+
+                int newHits = EvaluateBasicAttackBox(dir, step, hitSet);
+                if (newHits > 0)
+                {
+                    LastBasicAttackHitCount += newHits;
+                    if (step == 2 && !shookFinisher)
+                    {
+                        shookFinisher = true;
+                        if (cameraFollow == null) cameraFollow = FindFirstObjectByType<CameraFollow2D>();
+                        cameraFollow?.TriggerShake(0.08f, 0.10f);
+                    }
+                }
+
+                a += Time.deltaTime;
+                yield return null;
+            }
+
+            // 3. Deactivate hitbox cleanly before recovery frame
+            basicHitboxActive = false;
+            basicAttackRoutine = null;
+        }
+
+        private void GetBasicAttackBox(float dir, int step, out Vector2 center, out Vector2 size)
+        {
+            float reach = Mathf.Max(1.0f, attackRange);
+            float startX = Mathf.Clamp(attackStartOffsetX, 0.1f, reach - 0.5f);
+            float width = Mathf.Max(0.6f, reach - startX);
+            float height = (step % 2 == 1) ? Mathf.Max(1.2f, attack2Height) : Mathf.Max(1.0f, attack1Height);
+            float centerX = startX + width * 0.5f;
+            float centerY = height * 0.5f;
+            center = (Vector2)transform.position + new Vector2(dir * centerX, centerY);
+            size = new Vector2(width, height);
+        }
+
+        private int EvaluateBasicAttackBox(float dir, int step, HashSet<EnemyController2D> hitSet)
+        {
+            GetBasicAttackBox(dir, step, out Vector2 boxCenter, out Vector2 boxSize);
+            var filter = ContactFilter2D.noFilter;
+            filter.useTriggers = true;
+            overlapResults.Clear();
+            int count = Physics2D.OverlapBox(boxCenter, boxSize, 0f, filter, overlapResults);
+
+            int enemiesHit = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var col = overlapResults[i];
                 if (col == null || col.gameObject == gameObject) continue;
                 var enemy = col.GetComponent<EnemyController2D>();
                 if (enemy == null || enemy.IsDead || !hitSet.Add(enemy)) continue;
@@ -217,40 +345,128 @@ namespace Lootopia
                 enemiesHit++;
             }
 
-            if (enemiesHit > 0 && step == 2)
-            {
-                if (cameraFollow == null) cameraFollow = FindFirstObjectByType<CameraFollow2D>();
-                cameraFollow?.TriggerShake(0.08f, 0.10f);
-            }
-
             return enemiesHit;
         }
 
         public bool TryPerformPowerStrike(out int enemiesHit)
         {
             enemiesHit = 0;
-            if (powerStrikeCooldownTimer > 0f) return false;
+            if (powerStrikeCooldownTimer > 0f || IsPowerStrikeInProgress) return false;
             if (playerHealth != null && playerHealth.IsDead) return false;
             var gsm = GameStateManager.Instance;
             if (gsm != null && (gsm.CurrentState != GameState.Playing || gsm.IsGameplayBlocked)) return false;
 
+            // Cancel any active basic attack hitbox cleanly before starting Power Strike
+            if (basicAttackRoutine != null)
+            {
+                StopCoroutine(basicAttackRoutine);
+                basicAttackRoutine = null;
+            }
+            basicHitboxActive = false;
+
             powerStrikeCooldownTimer = Mathf.Max(0.1f, powerStrikeCooldown);
             float dir = controller != null && !controller.FacingRight ? -1f : 1f;
+            lockedAttackDir = dir;
+            LastPowerStrikeHitCount = 0;
 
-            // Wide rectangular shockwave area in front of Julian (wider than normal attack, hits ground & flying enemies)
-            Vector2 boxSize = new Vector2(powerStrikeRange, powerStrikeHeight);
-            Vector2 boxCenter = (Vector2)transform.position + new Vector2(dir * (powerStrikeRange * 0.5f + 0.12f), 0.78f);
+            float totalLock = PowerStrikeTotalLockDuration;
+            controller?.SetSkillMovementLock(true, totalLock + 0.35f);
 
             gsm?.Sfx?.Play(SfxType.PowerStrike, 0.92f);
-            ShowPowerStrikeWave(dir);
+            spriteAnimator?.PlayPowerStrike();
+            if (spriteAnimator == null || !spriteAnimator.HasPowerStrikeAnimation)
+            {
+                ShowPowerStrikeWave(dir);
+            }
             VfxFactory.SpawnBurst(transform.position + new Vector3(dir * 0.7f, 0.75f, 0f), new Color(1f, 0.86f, 0.36f, 1f), 12, 5.2f);
 
+            powerStrikeRoutine = StartCoroutine(PowerStrikeExecutionRoutine(dir));
+            return true;
+        }
+
+        private IEnumerator PowerStrikeExecutionRoutine(float dir)
+        {
+            powerHitboxActive = false;
+            var hitSet = new HashSet<EnemyController2D>();
+            bool triggeredImpactFeedback = false;
+
+            try
+            {
+                // 1. Startup / Charge-up (frames 0-4, ~0.28s): movement locked, hitbox strictly OFF
+                float startup = Mathf.Max(0.05f, powerStrikeStartupSeconds);
+                float t = 0f;
+                while (t < startup)
+                {
+                    if (ShouldAbortCombatAction()) yield break;
+                    t += Time.deltaTime;
+                    yield return null;
+                }
+
+                // 2. Active Wave Contact Window (frames 5-8, ~0.22s): wide hitbox ON, max 1 hit per enemy
+                powerHitboxActive = true;
+                float active = Mathf.Max(0.05f, powerStrikeActiveSeconds);
+                float a = 0f;
+                while (a < active)
+                {
+                    if (ShouldAbortCombatAction()) yield break;
+
+                    int newHits = EvaluatePowerStrikeBox(dir, hitSet);
+                    if (newHits > 0)
+                    {
+                        LastPowerStrikeHitCount += newHits;
+                        if (!triggeredImpactFeedback)
+                        {
+                            triggeredImpactFeedback = true;
+                            if (cameraFollow == null) cameraFollow = FindFirstObjectByType<CameraFollow2D>();
+                            cameraFollow?.TriggerShake(0.16f, 0.18f);
+                            LootopiaInputManager.Instance?.TriggerVibration(0.22f, 0.38f, 0.14f);
+                        }
+                    }
+
+                    a += Time.deltaTime;
+                    yield return null;
+                }
+
+                // 3. Recovery (frames 9-15, ~0.36s): hitbox strictly OFF, brief recovery lock before returning control
+                powerHitboxActive = false;
+                float recovery = Mathf.Max(0f, powerStrikeRecoverySeconds);
+                float r = 0f;
+                while (r < recovery)
+                {
+                    if (ShouldAbortCombatAction()) yield break;
+                    r += Time.deltaTime;
+                    yield return null;
+                }
+            }
+            finally
+            {
+                powerHitboxActive = false;
+                powerStrikeRoutine = null;
+                controller?.SetSkillMovementLock(false);
+            }
+        }
+
+        private void GetPowerStrikeBox(float dir, out Vector2 center, out Vector2 size)
+        {
+            float reach = Mathf.Max(2.5f, powerStrikeRange);
+            float startX = Mathf.Clamp(powerStrikeStartOffsetX, 0.1f, reach - 1.0f);
+            float width = Mathf.Max(1.0f, reach - startX);
+            float height = Mathf.Max(1.6f, powerStrikeHeight);
+            float centerX = startX + width * 0.5f;
+            float centerY = height * 0.5f;
+            center = (Vector2)transform.position + new Vector2(dir * centerX, centerY);
+            size = new Vector2(width, height);
+        }
+
+        private int EvaluatePowerStrikeBox(float dir, HashSet<EnemyController2D> hitSet)
+        {
+            GetPowerStrikeBox(dir, out Vector2 boxCenter, out Vector2 boxSize);
             var filter = ContactFilter2D.noFilter;
             filter.useTriggers = true;
             overlapResults.Clear();
             int count = Physics2D.OverlapBox(boxCenter, boxSize, 0f, filter, overlapResults);
 
-            var hitSet = new HashSet<EnemyController2D>();
+            int enemiesHit = 0;
             for (int i = 0; i < count; i++)
             {
                 var col = overlapResults[i];
@@ -266,18 +482,33 @@ namespace Lootopia
                 enemiesHit++;
             }
 
-            if (enemiesHit > 0)
-            {
-                if (cameraFollow == null) cameraFollow = FindFirstObjectByType<CameraFollow2D>();
-                cameraFollow?.TriggerShake(0.16f, 0.18f);
-                LootopiaInputManager.Instance?.TriggerVibration(0.22f, 0.38f, 0.14f);
-            }
+            return enemiesHit;
+        }
 
-            return true;
+        private bool ShouldAbortCombatAction()
+        {
+            if (playerHealth != null && playerHealth.IsDead) return true;
+            var gsm = GameStateManager.Instance;
+            return gsm != null && (gsm.CurrentState != GameState.Playing || gsm.IsTransitioningToBoss);
         }
 
         public void CancelActiveSkills(bool resetCooldowns)
         {
+            if (basicAttackRoutine != null)
+            {
+                StopCoroutine(basicAttackRoutine);
+                basicAttackRoutine = null;
+            }
+            basicHitboxActive = false;
+
+            if (powerStrikeRoutine != null)
+            {
+                StopCoroutine(powerStrikeRoutine);
+                powerStrikeRoutine = null;
+            }
+            powerHitboxActive = false;
+            controller?.SetSkillMovementLock(false);
+
             if (slashRoutine != null)
             {
                 StopCoroutine(slashRoutine);
@@ -303,6 +534,48 @@ namespace Lootopia
                 comboResetTimer = 0f;
                 powerStrikeCooldownTimer = 0f;
             }
+        }
+
+        private void OnDrawGizmos()
+        {
+            if (!showHitboxGizmos) return;
+            float dir = (IsBasicAttackInProgress || IsPowerStrikeInProgress)
+                ? lockedAttackDir
+                : (controller != null && !controller.FacingRight ? -1f : 1f);
+
+            // Basic Attack hitbox visualization
+            GetBasicAttackBox(dir, activeBasicStep, out Vector2 bCenter, out Vector2 bSize);
+            if (basicHitboxActive)
+            {
+                Gizmos.color = new Color(0.25f, 1f, 0.55f, 0.32f);
+                Gizmos.DrawCube(bCenter, new Vector3(bSize.x, bSize.y, 0.05f));
+                Gizmos.color = new Color(0.25f, 1f, 0.55f, 1f);
+            }
+            else
+            {
+                Gizmos.color = new Color(0.35f, 0.85f, 1f, 0.45f);
+            }
+            Gizmos.DrawWireCube(bCenter, new Vector3(bSize.x, bSize.y, 0.05f));
+
+            // Power Strike hitbox visualization
+            GetPowerStrikeBox(dir, out Vector2 pCenter, out Vector2 pSize);
+            if (powerHitboxActive)
+            {
+                Gizmos.color = new Color(1f, 0.45f, 0.18f, 0.30f);
+                Gizmos.DrawCube(pCenter, new Vector3(pSize.x, pSize.y, 0.05f));
+                Gizmos.color = new Color(1f, 0.45f, 0.18f, 1f);
+            }
+            else
+            {
+                Gizmos.color = new Color(1f, 0.82f, 0.25f, 0.35f);
+            }
+            Gizmos.DrawWireCube(pCenter, new Vector3(pSize.x, pSize.y, 0.05f));
+
+            // Facing / Attack direction arrow
+            Vector3 origin = transform.position + Vector3.up * 0.85f;
+            Vector3 tip = origin + Vector3.right * (dir * 1.25f);
+            Gizmos.color = Color.white;
+            Gizmos.DrawLine(origin, tip);
         }
 
         private void EnsureSlashVisual()
