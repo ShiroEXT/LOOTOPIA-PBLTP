@@ -235,6 +235,7 @@ MonoBehaviour:
   - {fileID: 1291738976278269717, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
   - {fileID: 3538930583805404644, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
   - {fileID: 617552209940697257, guid: f3bca81a656787a4d9e0035d3a567268, type: 3}
+  spriteFacesLeftByDefault: 0
   idleFps: 6
   moveFps: 9
   attackFps: 12

@@ -9,13 +9,13 @@ namespace Lootopia
     [RequireComponent(typeof(PlayerController2D))]
     public class PlayerCombat : MonoBehaviour
     {
-        [Header("Melee Attack & 3-Hit Combo (Synced to 180-PPU Sword Frames)")]
+        [Header("Melee Attack & 3-Hit Combo (Edge-to-Edge Measured 180-PPU Sword Frames)")]
         [SerializeField] private int attackDamage = 25;
-        [SerializeField] private float attackRange = 3.25f;
+        [SerializeField] private float attackRange = 3.32f;
         [SerializeField] private float attackRadius = 0.95f;
-        [SerializeField] private float attackStartOffsetX = 0.45f;
-        [SerializeField] private float attack1Height = 1.50f;
-        [SerializeField] private float attack2Height = 1.95f;
+        [SerializeField] private float attackStartOffsetX = -0.35f;
+        [SerializeField] private float attack1Height = 1.60f;
+        [SerializeField] private float attack2Height = 2.25f;
         [SerializeField] private float attackStartupSeconds = 0.11f;
         [SerializeField] private float attackActiveSeconds = 0.17f;
         [SerializeField] private float attackCooldown = 0.34f;
@@ -23,12 +23,12 @@ namespace Lootopia
         [SerializeField] private float knockbackForce = 7.5f;
         [SerializeField] private Sprite slashSprite;
 
-        [Header("Skill 2 — Power Strike (Key Q, 3x Basic Attack + Movement Lock)")]
+        [Header("Skill 2 — Power Strike (Key Q, Edge-to-Edge Measured 2960x800 Ultimate Beam)")]
         [SerializeField] private int powerStrikeDamageMultiplier = LootopiaRules.PowerStrikeDamageMultiplier;
         [SerializeField] private float powerStrikeCooldown = LootopiaRules.PowerStrikeCooldownSeconds;
-        [SerializeField] private float powerStrikeRange = 6.40f;
-        [SerializeField] private float powerStrikeStartOffsetX = 0.40f;
-        [SerializeField] private float powerStrikeHeight = 2.60f;
+        [SerializeField] private float powerStrikeRange = 15.32f;
+        [SerializeField] private float powerStrikeStartOffsetX = -0.80f;
+        [SerializeField] private float powerStrikeHeight = 3.95f;
         [SerializeField] private float powerStrikeStartupSeconds = 0.28f;
         [SerializeField] private float powerStrikeActiveSeconds = 0.22f;
         [SerializeField] private float powerStrikeRecoverySeconds = 0.36f;
@@ -104,6 +104,14 @@ namespace Lootopia
             spriteAnimator = GetComponent<PlayerSpriteAnimator>();
             powerStrikeDamageMultiplier = LootopiaRules.PowerStrikeDamageMultiplier;
             powerStrikeCooldown = LootopiaRules.PowerStrikeCooldownSeconds;
+            // Enforce exact measured edge-to-edge visual hitbox spans (Attack1/2: [-0.35..3.32], Ultimate: [-0.80..15.32])
+            attackRange = 3.32f;
+            attackStartOffsetX = -0.35f;
+            attack1Height = 1.60f;
+            attack2Height = 2.25f;
+            powerStrikeRange = 15.32f;
+            powerStrikeStartOffsetX = -0.80f;
+            powerStrikeHeight = 3.95f;
             parryActiveWindow = LootopiaRules.ParryActiveWindowSeconds;
             parryCooldown = LootopiaRules.ParryCooldownSeconds;
             EnsureSlashVisual();
@@ -362,7 +370,7 @@ namespace Lootopia
         private void GetBasicAttackBox(float dir, int step, out Vector2 center, out Vector2 size)
         {
             float reach = Mathf.Max(1.0f, attackRange);
-            float startX = Mathf.Clamp(attackStartOffsetX, 0.1f, reach - 0.5f);
+            float startX = Mathf.Clamp(attackStartOffsetX, -1.5f, reach - 0.5f);
             float width = Mathf.Max(0.6f, reach - startX);
             float height = (step % 2 == 1) ? Mathf.Max(1.2f, attack2Height) : Mathf.Max(1.0f, attack1Height);
             float centerX = startX + width * 0.5f;
@@ -502,7 +510,7 @@ namespace Lootopia
         private void GetPowerStrikeBox(float dir, out Vector2 center, out Vector2 size)
         {
             float reach = Mathf.Max(2.5f, powerStrikeRange);
-            float startX = Mathf.Clamp(powerStrikeStartOffsetX, 0.1f, reach - 1.0f);
+            float startX = Mathf.Clamp(powerStrikeStartOffsetX, -2.0f, reach - 1.0f);
             float width = Mathf.Max(1.0f, reach - startX);
             float height = Mathf.Max(1.6f, powerStrikeHeight);
             float centerX = startX + width * 0.5f;

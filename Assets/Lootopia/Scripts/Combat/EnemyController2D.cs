@@ -718,7 +718,8 @@ namespace Lootopia
         {
             var root = new GameObject("HpBar");
             root.transform.SetParent(transform, false);
-            root.transform.localPosition = new Vector3(0f, IsBoss ? 2.75f : (isFlying ? 1.40f : 1.35f), 0f);
+            float barY = IsBoss ? 5.35f : (enemyType == EnemyType.Goblin ? 2.55f : (isFlying ? 1.40f : 1.35f));
+            root.transform.localPosition = new Vector3(0f, barY, 0f);
             hpBarRoot = root.transform;
 
             float bgWidth = IsBoss ? 1.85f : 1.1f;
