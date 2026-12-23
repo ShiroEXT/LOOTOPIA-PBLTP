@@ -65,7 +65,10 @@ namespace Lootopia
         public bool IsIntroPlaying => isIntroPlaying;
         public int RespawnsUsed => respawnsUsed;
         public int EffectiveMaxRespawns => IsBoss ? LootopiaRules.MaxBossRespawns : (maxRespawns >= 0 ? maxRespawns : LootopiaRules.MaxRegularEnemyRespawns);
-        public bool HasReachedRespawnCap => respawnsUsed >= EffectiveMaxRespawns;
+        public bool HasReachedRespawnCap => !IsBoss && respawnsUsed >= EffectiveMaxRespawns;
+        public bool IsRespawning { get; private set; }
+        public float RespawnCountdownRemaining { get; private set; }
+        public int DeathCycleCount { get; private set; }
         public bool BossHealthBarVisible { get; private set; } = true;
         public BossAttackType LastBossAttack { get; private set; } = BossAttackType.None;
         public int FlameAoECount { get; private set; }
@@ -102,6 +105,7 @@ namespace Lootopia
         private float attackAnimTimer;
         private float hurtAnimTimer;
         private Coroutine specialActionRoutine;
+        private Coroutine deathRespawnRoutine;
         private GameObject bossTelegraphZone;
         private SpriteRenderer bossTelegraphSr;
         private static Sprite s_cachedSolidSprite;
@@ -158,6 +162,9 @@ namespace Lootopia
             hurtAnimTimer = 0f;
             isIntroPlaying = false;
             specialActionRoutine = null;
+            deathRespawnRoutine = null;
+            IsRespawning = false;
+            RespawnCountdownRemaining = 0f;
             if (initialScale != Vector3.zero) transform.localScale = initialScale;
             if (sr != null && !IsDead) sr.color = Color.white;
             HideBossTelegraph();
@@ -380,6 +387,7 @@ namespace Lootopia
         {
             if (IsDead) return;
             IsDead = true;
+            DeathCycleCount++;
 
             // Enforce authoritative drop table & strictly prevent duplicate drops
             dropItem = LootopiaCatalog.GetDropForEnemy(enemyType);
@@ -409,7 +417,8 @@ namespace Lootopia
             rb.linearVelocity = Vector2.zero;
             rb.simulated = false;
 
-            StartCoroutine(DeathAndRespawnRoutine());
+            if (deathRespawnRoutine != null) StopCoroutine(deathRespawnRoutine);
+            deathRespawnRoutine = StartCoroutine(DeathAndRespawnRoutine());
         }
 
         private IEnumerator DeathAndRespawnRoutine()
@@ -447,13 +456,69 @@ namespace Lootopia
                 }
             }
 
-            // Anti-exploit farming caps: Boss Dragons NEVER respawn per run; regular monsters respawn up to EffectiveMaxRespawns times
-            if (!IsBoss && respawnDelay > 0f && respawnsUsed < EffectiveMaxRespawns)
+            if (IsBoss)
+            {
+                // Dragon Boss respawns automatically after exactly 45 seconds (pauses cleanly when gameplay is blocked)
+                IsRespawning = true;
+                RespawnCountdownRemaining = LootopiaRules.BossRespawnDelaySeconds;
+                while (RespawnCountdownRemaining > 0f)
+                {
+                    if (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked)
+                    {
+                        RespawnCountdownRemaining = Mathf.Max(0f, RespawnCountdownRemaining - Time.deltaTime);
+                    }
+                    yield return null;
+                }
+                IsRespawning = false;
+                RespawnCountdownRemaining = 0f;
+                respawnsUsed++;
+                RespawnBossCleanly();
+            }
+            else if (respawnDelay > 0f && respawnsUsed < EffectiveMaxRespawns)
             {
                 yield return new WaitForSeconds(respawnDelay);
                 respawnsUsed++;
                 RestoreAliveAtHome();
             }
+            deathRespawnRoutine = null;
+        }
+
+        private void RespawnBossCleanly()
+        {
+            // Prevent spawning directly on top of Julian
+            Vector3 spawnPos = homePosition;
+            if (playerTransform != null && Mathf.Abs(playerTransform.position.x - spawnPos.x) < 2.2f)
+            {
+                float offset = playerTransform.position.x <= spawnPos.x ? 2.6f : -2.6f;
+                spawnPos.x = Mathf.Clamp(spawnPos.x + offset, LootopiaRules.BossArenaMinX + 2f, LootopiaRules.BossArenaMaxX - 2f);
+            }
+
+            isDormant = false;
+            isIntroPlaying = false;
+            isSpecialActionRunning = false;
+            IsTelegraphing = false;
+            isAttackAnimActive = false;
+            hurtAnimTimer = 0f;
+            specialActionRoutine = null;
+            specialAttackTimer = 1.0f;
+            LastBossAttack = BossAttackType.None;
+            sameBossAttackStreak = 0;
+            BossHealthBarVisible = true;
+
+            RestoreAliveAtHome();
+            transform.position = spawnPos;
+            if (rb != null) rb.position = spawnPos;
+            if (playerTransform != null)
+            {
+                SetFacingDirection(playerTransform.position.x >= spawnPos.x ? 1f : -1f);
+            }
+            else
+            {
+                SetFacingDirection(-1f);
+            }
+
+            VfxFactory.SpawnBurst(spawnPos + Vector3.up * 1.1f, new Color(1f, 0.45f, 0.22f, 1f), 22, 6.4f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.BossRoar, 0.85f, 0.78f);
         }
 
         public void SetBossDormant(bool dormant)
@@ -536,6 +601,9 @@ namespace Lootopia
             isIntroPlaying = false;
             respawnsUsed = 0;
             specialActionRoutine = null;
+            deathRespawnRoutine = null;
+            IsRespawning = false;
+            RespawnCountdownRemaining = 0f;
             specialAttackTimer = IsBoss ? 0.9f : 2.8f;
             LastBossAttack = BossAttackType.None;
             sameBossAttackStreak = 0;

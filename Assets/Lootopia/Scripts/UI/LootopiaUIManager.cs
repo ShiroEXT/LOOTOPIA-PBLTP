@@ -134,12 +134,14 @@ namespace Lootopia
         private GameObject gameOverPanel;
         private GameObject victoryPanel;
 
-        // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar)
+        // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar) & Respawn Countdown Pill
         private GameObject bossHudBar;
         private Image bossHudFill;
         private TextMeshProUGUI bossHudNameText;
         private TextMeshProUGUI bossHudHpText;
         private float bossHudDisplayedRatio = 1f;
+        private GameObject bossRespawnPill;
+        private TextMeshProUGUI bossRespawnText;
 
         // Dynamic TMP text & button references (4 monster drop items — Ransel ID 2-column layout)
         private int selectedInvIndex;
@@ -1088,8 +1090,8 @@ namespace Lootopia
                     ? $"Jumlah Dimiliki: <b>x{selQty}</b>"
                     : $"Owned Quantity: <b>x{selQty}</b>";
                 if (invDetailValueText != null) invDetailValueText.text = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
-                    ? $"Nilai Jual: <b>{selInfo.BaseSellPrice} LMN</b> / unit  (Total: {selQty * selInfo.BaseSellPrice} LMN)"
-                    : $"Sell Value: <b>{selInfo.BaseSellPrice} LMN</b> / unit  (Total: {selQty * selInfo.BaseSellPrice} LMN)";
+                    ? $"Nilai Jual: <b>{selInfo.BaseSellPrice:0.##} LMN</b> / unit  (Total: {selQty * selInfo.BaseSellPrice:0.##} LMN)"
+                    : $"Sell Value: <b>{selInfo.BaseSellPrice:0.##} LMN</b> / unit  (Total: {selQty * selInfo.BaseSellPrice:0.##} LMN)";
                 if (invDetailDescText != null) invDetailDescText.text = selDesc;
             }
 
@@ -1444,6 +1446,19 @@ namespace Lootopia
                 new Vector2(0.65f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(-14f, -4f));
             bossHudBar.SetActive(false);
 
+            // Compact Boss Respawn Countdown Pill (shown only during 45s Dragon Boss respawn window)
+            bossRespawnPill = CreateSlicedPanel(hudRoot.transform, "BossRespawnPill",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-210f, -152f), new Vector2(210f, -116f),
+                LootopiaUIDesignSystem.WindowCream);
+            LootopiaUIDesignSystem.AddWindowShadow(bossRespawnPill);
+            bossRespawnText = CreateTmpText(bossRespawnPill.transform, "RespawnText", "", LootopiaTextStyle.Button, 15.5f, LootopiaUIDesignSystem.RoseHeader, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(12f, 2f), new Vector2(-12f, -2f));
+            bossRespawnText.textWrappingMode = TextWrappingModes.NoWrap;
+            bossRespawnText.enableAutoSizing = true;
+            bossRespawnText.fontSizeMin = 12f;
+            bossRespawnText.fontSizeMax = 15.5f;
+            bossRespawnPill.SetActive(false);
+
             // --- FLOATING TOAST NOTIFICATION BANNER ---
             var toastPanel = CreateSlicedPanel(transform, "ToastBanner",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-430f, -168f), new Vector2(430f, -118f),
@@ -1468,16 +1483,35 @@ namespace Lootopia
         {
             if (bossHudBar == null) return;
             EnemyController2D activeBoss = null;
+            float soonestRespawn = float.MaxValue;
             var enemies = FindObjectsByType<EnemyController2D>(FindObjectsSortMode.None);
             for (int i = 0; i < enemies.Length; i++)
             {
                 var e = enemies[i];
-                if (e != null && e.IsBoss && !e.IsDead && e.BossHealthBarVisible)
+                if (e == null || !e.IsBoss) continue;
+                if (!e.IsDead && e.BossHealthBarVisible && activeBoss == null)
                 {
                     activeBoss = e;
-                    break;
+                }
+                if (e.IsRespawning && e.RespawnCountdownRemaining > 0f && e.RespawnCountdownRemaining < soonestRespawn)
+                {
+                    soonestRespawn = e.RespawnCountdownRemaining;
                 }
             }
+
+            if (bossRespawnPill != null)
+            {
+                bool showCountdown = activeBoss == null && soonestRespawn < float.MaxValue;
+                if (bossRespawnPill.activeSelf != showCountdown) bossRespawnPill.SetActive(showCountdown);
+                if (showCountdown && bossRespawnText != null)
+                {
+                    int sec = Mathf.CeilToInt(soonestRespawn);
+                    bossRespawnText.text = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
+                        ? $"Boss Naga respawn dalam {sec} dtk"
+                        : $"Dragon Boss respawns in {sec}s";
+                }
+            }
+
             if (activeBoss == null)
             {
                 if (bossHudBar.activeSelf) bossHudBar.SetActive(false);

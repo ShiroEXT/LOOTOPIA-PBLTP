@@ -176,17 +176,17 @@ namespace Lootopia
 
             // Inventory
             { "inv_title", ("TAS MATERIAL", "MATERIAL INVENTORY") },
-            { "inv_price_per", ("{0:0} LMN/pcs", "{0:0} LMN/ea") },
+            { "inv_price_per", ("{0:0.##} LMN/pcs", "{0:0.##} LMN/ea") },
             { "inv_summary", ("Total Item: {0}   |   Estimasi Nilai Jual: {1:0.##} LMN   •   Temui Merchant [E]", "Total Items: {0}   |   Est. Sell Value: {1:0.##} LMN   •   Visit Merchant [E]") },
 
             // Merchant / Marketplace
             { "merch_title", ("MERCHANT KOTA — PASAR MATERIAL", "CITY MERCHANT — MARKETPLACE") },
             { "merch_greeting_default", ("\"Bawa material hasil buruanmu ke sini! Setiap penjualan langsung masuk ke Dompet Digital Lumen.\"", "\"Bring your monster loot here! Every sale goes straight to your Digital Wallet.\"") },
             { "merch_balance_bar", ("Saldo Digital: {0:0.00} LMN    |    Estimasi Nilai Tas: {1:0.##} LMN", "Digital Balance: {0:0.00} LMN    |    Est. Bag Value: {1:0.##} LMN") },
-            { "merch_row_info", ("<b>{0}</b>   •   Milik: <b>{1}</b>   •   Harga: <b>{2:0} LMN</b>", "<b>{0}</b>   •   Owned: <b>{1}</b>   •   Price: <b>{2:0} LMN</b>") },
+            { "merch_row_info", ("<b>{0}</b>   •   Milik: <b>{1}</b>   •   Harga: <b>{2:0.##} LMN</b>", "<b>{0}</b>   •   Owned: <b>{1}</b>   •   Price: <b>{2:0.##} LMN</b>") },
             { "merch_sell_1", ("Jual 1", "Sell 1") },
             { "merch_sell_selected", ("Jual ({0})", "Sell ({0})") },
-            { "merch_total_preview", ("Total: +{0:0} LMN", "Total: +{0:0} LMN") },
+            { "merch_total_preview", ("Total: +{0:0.##} LMN", "Total: +{0:0.##} LMN") },
             { "merch_sell_all", ("Jual Semua", "Sell All") },
             { "merch_sell_everything", ("Jual Semua Material Sekaligus", "Sell All Materials") },
             { "merch_thanks_1", ("\"Terima kasih, Julian! {0}.\"", "\"Thank you, Julian! {0}.\"") },
@@ -198,7 +198,7 @@ namespace Lootopia
             // Dialogue
             { "dlg_open_shop", ("Buka Pasar Material", "Open Marketplace") },
             { "dlg_next_tip", ("Tips Pasar", "Market Tips") },
-            { "dlg_tip_0", ("\"Selamat datang di kios kota, Julian! Kumpulkan Slime Gel (10), Cursed Eye (25), Rusty Dagger (60), dan Dragon Blood (150) lalu jual di sini menuju 2.000 Lumen!\"", "\"Welcome to the city stall, Julian! Collect Slime Gel (10), Cursed Eye (25), Rusty Dagger (60), and Dragon Blood (150), then sell them here to reach 2,000 Lumen!\"") },
+            { "dlg_tip_0", ("\"Selamat datang di kios kota, Julian! Kumpulkan Slime Gel (5), Cursed Eye (12,5), Rusty Dagger (30), dan Dragon Blood (150) lalu jual di sini menuju 2.000 Lumen!\"", "\"Welcome to the city stall, Julian! Collect Slime Gel (5), Cursed Eye (12.5), Rusty Dagger (30), and Dragon Blood (150), then sell them here to reach 2,000 Lumen!\"") },
             { "dlg_tip_1", ("\"Tips Merchant: Aset kripto yang belum dijual belum dihitung sebagai saldo Lumen kemenangan. Jual saat harga menguntungkan untuk merealisasikan profit!\"", "\"Merchant Tip: Unsold crypto does not count toward the 2,000 Lumen victory goal. Sell at favorable prices to realize your profit!\"") },
             { "dlg_tip_2", ("\"Perhatikan ticker Berita Pasar di pojok kanan atas! Saat Boss Dragon dikalahkan atau area baru terbuka, pasar kripto bisa bergejolak tajam.\"", "\"Watch the Market News ticker at the top right! When the Boss Dragon falls or a new area opens, crypto prices can swing sharply.\"") },
 
