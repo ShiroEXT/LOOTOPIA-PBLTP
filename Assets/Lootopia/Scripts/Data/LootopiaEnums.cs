@@ -68,6 +68,10 @@ namespace Lootopia
         public const int PowerStrikeDamageMultiplier = 3;
         public const float PowerStrikeCooldownSeconds = 8.0f;
 
+        public const float ParryActiveWindowSeconds = 0.25f;
+        public const float ParryCooldownSeconds = 2.0f;
+        public const int ParryReducedBossDamage = 2;
+
         public const float StartingLumen = 50f;
         public const int StartingLives = 3;
         public const float VictoryLumenTarget = 2000f;

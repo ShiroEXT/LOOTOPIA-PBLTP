@@ -937,7 +937,7 @@ namespace Lootopia
                     float dy = Mathf.Abs(ph.transform.position.y - transform.position.y);
                     if (dx <= aoeWidth * 0.52f && dy <= 2.1f)
                     {
-                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(dirX * 8.0f, 5.2f), true);
+                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(dirX * 8.0f, 5.2f), true, canBeParried: true);
                     }
                 }
             }
@@ -1043,7 +1043,8 @@ namespace Lootopia
                     if (Mathf.Abs(dx) <= slamWidth * 0.52f && dy <= 2.2f)
                     {
                         float pushDir = dx >= 0f ? 1f : -1f;
-                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(pushDir * 9.5f, 6.2f), true);
+                        // Heavy Slam is a wide ground shockwave AoE and cannot be parried
+                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(pushDir * 9.5f, 6.2f), true, canBeParried: false);
                     }
                 }
             }

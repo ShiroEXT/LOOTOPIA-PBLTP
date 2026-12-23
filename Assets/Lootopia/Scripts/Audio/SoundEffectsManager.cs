@@ -28,7 +28,8 @@ namespace Lootopia
         Victory = 20,
         GameOver = 21,
         PanelOpen = 22,
-        PanelClose = 23
+        PanelClose = 23,
+        Parry = 24
     }
 
     /// <summary>
@@ -243,6 +244,7 @@ namespace Lootopia
                 case SfxType.FireballHit:
                     return 32;
                 case SfxType.PowerStrike:
+                case SfxType.Parry:
                 case SfxType.Attack:
                 case SfxType.Dash:
                 case SfxType.Jump:
@@ -303,6 +305,7 @@ namespace Lootopia
             clips[(int)SfxType.GameOver] = CreateArpeggio("sfx_gameover", new[] { 392f, 349f, 311f, 261f }, 0.12f);
             clips[(int)SfxType.PanelOpen] = CreateArpeggio("sfx_panel_open", new[] { 520f, 740f }, 0.04f);
             clips[(int)SfxType.PanelClose] = CreateArpeggio("sfx_panel_close", new[] { 680f, 460f }, 0.04f);
+            clips[(int)SfxType.Parry] = CreateArpeggio("sfx_parry_deflect", new[] { 1046f, 1568f, 2093f }, 0.045f);
         }
 
         private static AudioClip CreateTone(string name, float duration, float startFreq, float endFreq, bool addNoise)

@@ -35,6 +35,10 @@ namespace Lootopia
         [SerializeField] private float powerStrikeKnockback = 10.5f;
         [SerializeField] private Sprite powerStrikeSprite;
 
+        [Header("Skill 3 — Parry (Key E, 0.25s Window, 2.0s Cooldown, Reduces Boss Damage to 2 HP)")]
+        [SerializeField] private float parryActiveWindow = LootopiaRules.ParryActiveWindowSeconds;
+        [SerializeField] private float parryCooldown = LootopiaRules.ParryCooldownSeconds;
+
         [Header("Debug Visualization (Editor Scene View Only)")]
         [SerializeField] private bool showHitboxGizmos = true;
 
@@ -50,6 +54,11 @@ namespace Lootopia
         public bool IsBasicAttackHitboxActive => basicHitboxActive;
         public bool IsPowerStrikeInProgress => powerStrikeRoutine != null;
         public bool IsPowerStrikeHitboxActive => powerHitboxActive;
+        public bool IsParryActive => parryActiveTimer > 0f;
+        public float ParryActiveRemaining => parryActiveTimer;
+        public float ParryCooldownRemaining => parryCooldownTimer;
+        public float ParryCooldownDuration => Mathf.Max(0.01f, parryCooldown);
+        public int ParrySuccessCount { get; private set; }
         public int LastPowerStrikeHitCount { get; private set; }
         public int LastBasicAttackHitCount { get; private set; }
 
@@ -65,8 +74,13 @@ namespace Lootopia
         private InputAction attackAction;
         private InputAction mouseAttackAction;
         private InputAction powerStrikeAction;
+        private InputAction parryAction;
         private float cooldownTimer;
         private float powerStrikeCooldownTimer;
+        private float parryActiveTimer;
+        private float parryCooldownTimer;
+        private GameObject parryShieldVisual;
+        private SpriteRenderer parryShieldRenderer;
         private int comboStep;
         private float comboResetTimer;
         private GameObject slashVisual;
@@ -90,8 +104,11 @@ namespace Lootopia
             spriteAnimator = GetComponent<PlayerSpriteAnimator>();
             powerStrikeDamageMultiplier = LootopiaRules.PowerStrikeDamageMultiplier;
             powerStrikeCooldown = LootopiaRules.PowerStrikeCooldownSeconds;
+            parryActiveWindow = LootopiaRules.ParryActiveWindowSeconds;
+            parryCooldown = LootopiaRules.ParryCooldownSeconds;
             EnsureSlashVisual();
             EnsurePowerWaveVisual();
+            EnsureParryShieldVisual();
         }
 
         private void OnEnable()
@@ -127,6 +144,10 @@ namespace Lootopia
             powerStrikeAction.AddBinding("<Keyboard>/q");
             powerStrikeAction.AddBinding(LootopiaInputManager.StaticGetBindingPath(RebindableGamepadAction.PowerStrike));
             powerStrikeAction.Enable();
+
+            parryAction = new InputAction("Parry", InputActionType.Button);
+            parryAction.AddBinding("<Keyboard>/e");
+            parryAction.Enable();
         }
 
         private void DisposeCombatActions()
@@ -142,6 +163,10 @@ namespace Lootopia
             powerStrikeAction?.Disable();
             powerStrikeAction?.Dispose();
             powerStrikeAction = null;
+
+            parryAction?.Disable();
+            parryAction?.Dispose();
+            parryAction = null;
         }
 
         public int ComboStep => comboStep;
@@ -161,6 +186,20 @@ namespace Lootopia
             {
                 powerStrikeCooldownTimer = Mathf.Max(0f, powerStrikeCooldownTimer - Time.deltaTime);
             }
+            if (parryCooldownTimer > 0f)
+            {
+                parryCooldownTimer = Mathf.Max(0f, parryCooldownTimer - Time.deltaTime);
+            }
+            if (parryActiveTimer > 0f)
+            {
+                parryActiveTimer = Mathf.Max(0f, parryActiveTimer - Time.deltaTime);
+                UpdateParryVisualTransform();
+                if (parryActiveTimer <= 0f)
+                {
+                    if (parryShieldVisual != null) parryShieldVisual.SetActive(false);
+                    spriteAnimator?.CancelParryAnimation();
+                }
+            }
 
             if (GameStateManager.Instance != null && GameStateManager.Instance.IsGameplayBlocked)
             {
@@ -171,6 +210,20 @@ namespace Lootopia
                 return;
             }
             if (LootopiaInputManager.Instance != null && LootopiaInputManager.Instance.IsGameplayInputSuppressed)
+            {
+                return;
+            }
+
+            if (parryAction != null && parryAction.WasPressedThisFrame())
+            {
+                bool consumedByMerchant = MerchantNPC.IsAnyPlayerInInteractRange || MerchantNPC.LastInteractConsumedFrame == Time.frameCount;
+                if (!consumedByMerchant && TryActivateParry())
+                {
+                    return;
+                }
+            }
+
+            if (IsParryActive)
             {
                 return;
             }
@@ -492,8 +545,130 @@ namespace Lootopia
             return gsm != null && (gsm.CurrentState != GameState.Playing || gsm.IsTransitioningToBoss);
         }
 
+        public bool TryActivateParry()
+        {
+            var gsm = GameStateManager.Instance;
+            if (gsm != null && (gsm.CurrentState != GameState.Playing || gsm.IsGameplayBlocked)) return false;
+            if (playerHealth != null && (playerHealth.IsDead || playerHealth.IsInvulnerable)) return false;
+            if (parryCooldownTimer > 0f || parryActiveTimer > 0f) return false;
+            if (IsPowerStrikeInProgress || IsBasicAttackInProgress) return false;
+            if (controller != null && controller.IsDashing) return false;
+
+            parryActiveTimer = Mathf.Max(0.05f, parryActiveWindow);
+            parryCooldownTimer = Mathf.Max(0.1f, parryCooldown);
+
+            // Face nearest active Boss if nearby so guard stance faces the incoming attack
+            var boss = FindNearestActiveBoss(9f);
+            if (boss != null && controller != null)
+            {
+                var sr = GetComponent<SpriteRenderer>();
+                if (sr != null) sr.flipX = boss.transform.position.x < transform.position.x;
+            }
+
+            spriteAnimator?.PlayParry(parryActiveTimer);
+            UpdateParryVisualTransform();
+            if (parryShieldVisual != null) parryShieldVisual.SetActive(true);
+            gsm?.Sfx?.Play(SfxType.UiClick, 0.55f, 1.35f);
+            return true;
+        }
+
+        public void NotifyParrySuccess(Vector2 incomingKnockback)
+        {
+            parryActiveTimer = 0f;
+            ParrySuccessCount++;
+            if (parryShieldVisual != null) parryShieldVisual.SetActive(false);
+            spriteAnimator?.CancelParryAnimation();
+
+            // Orient Julian toward the incoming attack source
+            var sr = GetComponent<SpriteRenderer>();
+            if (sr != null && Mathf.Abs(incomingKnockback.x) > 0.05f)
+            {
+                sr.flipX = incomingKnockback.x > 0f; // knockback pushes right -> attacker is on the left
+            }
+
+            float dir = (sr != null && sr.flipX) ? -1f : 1f;
+            Vector3 impactPos = transform.position + new Vector3(dir * 0.65f, 0.85f, 0f);
+            VfxFactory.SpawnBurst(impactPos, new Color(0.55f, 0.96f, 1f, 1f), 16, 6.2f);
+            VfxFactory.SpawnBurst(impactPos, new Color(1f, 0.88f, 0.42f, 1f), 12, 4.8f);
+
+            GameStateManager.Instance?.Sfx?.Play(SfxType.Parry, 0.95f, 1.0f);
+            if (cameraFollow == null) cameraFollow = FindFirstObjectByType<CameraFollow2D>();
+            cameraFollow?.TriggerShake(0.11f, 0.12f);
+            LootopiaInputManager.Instance?.TriggerVibration(0.28f, 0.36f, 0.12f);
+        }
+
+        private EnemyController2D FindNearestActiveBoss(float maxDist)
+        {
+            var enemies = FindObjectsByType<EnemyController2D>(FindObjectsSortMode.None);
+            EnemyController2D best = null;
+            float bestD = maxDist;
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                var e = enemies[i];
+                if (e == null || !e.IsBoss || e.IsDead) continue;
+                float d = Vector2.Distance(transform.position, e.transform.position);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = e;
+                }
+            }
+            return best;
+        }
+
+        private void EnsureParryShieldVisual()
+        {
+            if (parryShieldVisual != null) return;
+            parryShieldVisual = new GameObject("ParryShieldVisual");
+            parryShieldVisual.transform.SetParent(transform, false);
+            parryShieldRenderer = parryShieldVisual.AddComponent<SpriteRenderer>();
+            parryShieldRenderer.sprite = CreateParryArcSprite();
+            parryShieldRenderer.sortingLayerName = "Characters";
+            parryShieldRenderer.sortingOrder = 14;
+            parryShieldRenderer.color = new Color(0.60f, 0.96f, 1f, 0.92f);
+            parryShieldVisual.SetActive(false);
+        }
+
+        private void UpdateParryVisualTransform()
+        {
+            if (parryShieldVisual == null) return;
+            var sr = GetComponent<SpriteRenderer>();
+            bool facingLeft = sr != null && sr.flipX;
+            float dir = facingLeft ? -1f : 1f;
+            parryShieldVisual.transform.localPosition = new Vector3(dir * 0.58f, 0.82f, 0f);
+            parryShieldVisual.transform.localScale = new Vector3(dir * 0.95f, 1.15f, 1f);
+        }
+
+        private static Sprite CreateParryArcSprite()
+        {
+            const int w = 16;
+            const int h = 28;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y - (h - 1) * 0.5f) / (h * 0.5f);
+                float arcX = 11.5f - ny * ny * 7.5f;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = Mathf.Abs(x - arcX);
+                    if (dx <= 1.25f) tex.SetPixel(x, y, Color.white);
+                    else if (dx <= 2.4f) tex.SetPixel(x, y, new Color(0.45f, 0.88f, 1f, 0.85f));
+                    else tex.SetPixel(x, y, Color.clear);
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 20f);
+        }
+
         public void CancelActiveSkills(bool resetCooldowns)
         {
+            parryActiveTimer = 0f;
+            if (parryShieldVisual != null) parryShieldVisual.SetActive(false);
+            spriteAnimator?.CancelParryAnimation();
             if (basicAttackRoutine != null)
             {
                 StopCoroutine(basicAttackRoutine);
@@ -533,6 +708,7 @@ namespace Lootopia
                 comboStep = 0;
                 comboResetTimer = 0f;
                 powerStrikeCooldownTimer = 0f;
+                parryCooldownTimer = 0f;
             }
         }
 

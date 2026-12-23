@@ -85,6 +85,25 @@ namespace Lootopia
             StartOneShot(powerStrikeFrames, fps, powerStrikeFrames.Length / fps, priority: 3);
         }
 
+        public void PlayParry(float duration)
+        {
+            if (isPlayingDeath) return;
+            Sprite guardSprite = (attack1Frames != null && attack1Frames.Length > 0 && attack1Frames[0] != null)
+                ? attack1Frames[0]
+                : (idleFrames != null && idleFrames.Length > 0 ? idleFrames[0] : null);
+            if (guardSprite == null) return;
+
+            StartOneShot(new[] { guardSprite }, 4f, Mathf.Max(0.08f, duration), priority: 3);
+        }
+
+        public void CancelParryAnimation()
+        {
+            if (oneShotPriority == 3 && oneShotFrames != null && oneShotFrames.Length == 1)
+            {
+                ClearOneShot();
+            }
+        }
+
         public void PlayHurt()
         {
             if (isPlayingDeath) return;

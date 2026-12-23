@@ -109,6 +109,14 @@ namespace Lootopia
         private TextMeshProUGUI powerKeyBadgeText;
         private Image powerKeyPadIcon;
 
+        private Image parrySlotBg;
+        private Image parryIconImage;
+        private Image parryCooldownOverlay;
+        private TextMeshProUGUI parryCountdownText;
+        private TextMeshProUGUI parryStatusText;
+        private TextMeshProUGUI parryKeyBadgeText;
+        private Image parryKeyPadIcon;
+
         private static Sprite s_whiteUiSprite;
 
         // Modal containers
@@ -637,6 +645,32 @@ namespace Lootopia
                 pwrRem, pwrDur,
                 powerSlotBg, FallbackSprite(panelGold, panelSprite),
                 powerIconImage, powerCooldownOverlay, powerCountdownText, powerStatusText);
+
+            if (parrySlotBg != null)
+            {
+                bool parryActive = playerCombat != null && playerCombat.IsParryActive;
+                float parryRem = playerCombat != null ? playerCombat.ParryCooldownRemaining : 0f;
+                float parryDur = playerCombat != null ? playerCombat.ParryCooldownDuration : LootopiaRules.ParryCooldownSeconds;
+                if (parryActive)
+                {
+                    parrySlotBg.sprite = LootopiaUIDesignSystem.ListSelectedPink;
+                    if (parryIconImage != null) parryIconImage.color = Color.white;
+                    if (parryCooldownOverlay != null) parryCooldownOverlay.fillAmount = 0f;
+                    if (parryCountdownText != null) parryCountdownText.text = "";
+                    if (parryStatusText != null)
+                    {
+                        parryStatusText.text = "ACTIVE!";
+                        parryStatusText.color = LootopiaUIDesignSystem.InkLight;
+                    }
+                }
+                else
+                {
+                    ApplySkillSlotState(
+                        parryRem, parryDur,
+                        parrySlotBg, LootopiaUIDesignSystem.WindowCream,
+                        parryIconImage, parryCooldownOverlay, parryCountdownText, parryStatusText);
+                }
+            }
         }
 
         private void ApplyDashChargeSlotState(int available, int maxCharges, float nextRecoveryRemaining, float chargeDuration)
@@ -1474,7 +1508,7 @@ namespace Lootopia
             brt.anchorMin = new Vector2(0f, 1f);
             brt.anchorMax = new Vector2(0f, 1f);
             brt.offsetMin = new Vector2(18f, -206f);
-            brt.offsetMax = new Vector2(464f, -120f);
+            brt.offsetMax = new Vector2(648f, -120f);
 
             var dashCard = CreateSkillHudCard(
                 bar.transform, "SkillSlot_Dash", "DASH", "Left Shift",
@@ -1512,6 +1546,14 @@ namespace Lootopia
                 246f, 446f,
                 out powerSlotBg, out powerIconImage, out powerCooldownOverlay, out powerCountdownText, out powerStatusText,
                 out powerKeyBadgeText, out powerKeyPadIcon);
+
+            CreateSkillHudCard(
+                bar.transform, "SkillSlot_Parry", "PARRY", "E",
+                BuildParryShieldIcon(),
+                LootopiaUIDesignSystem.WindowCream,
+                454f, 630f,
+                out parrySlotBg, out parryIconImage, out parryCooldownOverlay, out parryCountdownText, out parryStatusText,
+                out parryKeyBadgeText, out parryKeyPadIcon);
 
             // Compact Dungeon Milestone pill beneath skill bar (keeps entire combat lane clear!)
             var progPill = CreateSlicedPanel(hudRoot, "DungeonProgressPill",
@@ -1643,6 +1685,31 @@ namespace Lootopia
                     tex.SetPixel(x, y, (x >= 3 && x <= 12 && y >= 3 && y <= 12) ? col : clear);
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 32f);
+        }
+
+        private static Sprite BuildParryShieldIcon()
+        {
+            const int s = 16;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            Color navy = LootopiaUIDesignSystem.DarkNavy;
+            Color cyan = new Color32(128, 223, 223, 255);
+            Color pink = LootopiaUIDesignSystem.SoftPink;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    int dx = Mathf.Abs(x - 7);
+                    bool inShield = (y >= 8 && y <= 14 && dx <= 5) ||
+                                    (y >= 4 && y < 8 && dx <= (y - 3)) ||
+                                    (y >= 2 && y < 4 && dx <= (y - 1));
+                    bool border = inShield && (y == 14 || dx == 5 || (y < 8 && dx == (y >= 4 ? y - 3 : y - 1)) || y == 2);
+                    if (!inShield) tex.SetPixel(x, y, Color.clear);
+                    else if (border) tex.SetPixel(x, y, navy);
+                    else tex.SetPixel(x, y, (x == 7 || y == 10) ? pink : cyan);
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 32f);
         }
 
         private Button CreateHudActionBtn(
