@@ -65,7 +65,10 @@ namespace Lootopia
         public bool IsIntroPlaying => isIntroPlaying;
         public int RespawnsUsed => respawnsUsed;
         public int EffectiveMaxRespawns => IsBoss ? LootopiaRules.MaxBossRespawns : (maxRespawns >= 0 ? maxRespawns : LootopiaRules.MaxRegularEnemyRespawns);
-        public bool HasReachedRespawnCap => respawnsUsed >= EffectiveMaxRespawns;
+        public bool HasReachedRespawnCap => !IsBoss && respawnsUsed >= EffectiveMaxRespawns;
+        public bool IsRespawning { get; private set; }
+        public float RespawnCountdownRemaining { get; private set; }
+        public int DeathCycleCount { get; private set; }
         public bool BossHealthBarVisible { get; private set; } = true;
         public BossAttackType LastBossAttack { get; private set; } = BossAttackType.None;
         public int FlameAoECount { get; private set; }
@@ -74,7 +77,7 @@ namespace Lootopia
         public float MaxBossCooldown => bossMaxAttackCooldown;
         public float HomeX => homePosition.x;
         public ItemId DropItem => dropItem;
-        public bool DefaultFacesLeft => spriteFacesLeftByDefault || enemyType == EnemyType.Slime || enemyType == EnemyType.Goblin;
+        public bool DefaultFacesLeft => spriteFacesLeftByDefault || enemyType == EnemyType.Slime || enemyType == EnemyType.Goblin || enemyType == EnemyType.Dragon;
         public float FacingDirection { get; private set; } = 1f;
 
         private Rigidbody2D rb;
@@ -102,6 +105,7 @@ namespace Lootopia
         private float attackAnimTimer;
         private float hurtAnimTimer;
         private Coroutine specialActionRoutine;
+        private Coroutine deathRespawnRoutine;
         private GameObject bossTelegraphZone;
         private SpriteRenderer bossTelegraphSr;
         private static Sprite s_cachedSolidSprite;
@@ -158,6 +162,9 @@ namespace Lootopia
             hurtAnimTimer = 0f;
             isIntroPlaying = false;
             specialActionRoutine = null;
+            deathRespawnRoutine = null;
+            IsRespawning = false;
+            RespawnCountdownRemaining = 0f;
             if (initialScale != Vector3.zero) transform.localScale = initialScale;
             if (sr != null && !IsDead) sr.color = Color.white;
             HideBossTelegraph();
@@ -232,12 +239,14 @@ namespace Lootopia
             if (knockbackTimer > 0f)
             {
                 knockbackTimer = Mathf.Max(0f, knockbackTimer - Time.fixedDeltaTime);
+                EnforceArenaBounds();
                 return;
             }
 
             if (isSpecialActionRunning)
             {
                 rb.linearVelocity = isFlying ? Vector2.zero : new Vector2(0f, rb.linearVelocity.y);
+                EnforceArenaBounds();
                 return;
             }
 
@@ -246,8 +255,16 @@ namespace Lootopia
 
             if (playerTransform != null)
             {
+                bool playerInBossArena = GameStateManager.Instance != null
+                    ? GameStateManager.Instance.IsPlayerInBossArena
+                    : LootopiaRules.IsInBossArena(playerTransform.position.x);
+                bool canEngagePlayer = IsBoss ? playerInBossArena : !playerInBossArena;
                 float dist = Vector2.Distance(transform.position, playerTransform.position);
-                if (enemyType == EnemyType.Slime)
+                if (!canEngagePlayer)
+                {
+                    // Strictly separate Monster Arena vs Boss Arena aggro & attacks
+                }
+                else if (enemyType == EnemyType.Slime)
                 {
                     if (dist <= 1.75f)
                     {
@@ -330,7 +347,50 @@ namespace Lootopia
                 rb.linearVelocity = new Vector2(dirX * moveSpeed, vy);
             }
 
+            EnforceArenaBounds();
             SetFacingDirection(Mathf.Abs(rb.linearVelocity.x) > 0.05f ? rb.linearVelocity.x : dirX);
+        }
+
+        private void EnforceArenaBounds()
+        {
+            if (IsDead || rb == null) return;
+            if (!IsBoss)
+            {
+                if (transform.position.x >= LootopiaRules.MonsterArenaMaxX && rb.linearVelocity.x > 0f)
+                {
+                    rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    patrolDir = -1;
+                }
+                if (transform.position.x > LootopiaRules.MonsterArenaMaxX)
+                {
+                    Vector3 p = transform.position;
+                    p.x = LootopiaRules.MonsterArenaMaxX;
+                    transform.position = p;
+                    rb.position = p;
+                }
+            }
+            else
+            {
+                float bossMin = LootopiaRules.BossArenaMinX + 1.5f;
+                float bossMax = LootopiaRules.BossArenaMaxX - 1.5f;
+                if (transform.position.x <= bossMin && rb.linearVelocity.x < 0f)
+                {
+                    rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    patrolDir = 1;
+                }
+                else if (transform.position.x >= bossMax && rb.linearVelocity.x > 0f)
+                {
+                    rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    patrolDir = -1;
+                }
+                if (transform.position.x < bossMin || transform.position.x > bossMax)
+                {
+                    Vector3 p = transform.position;
+                    p.x = Mathf.Clamp(p.x, bossMin, bossMax);
+                    transform.position = p;
+                    rb.position = p;
+                }
+            }
         }
 
         private void OnCollisionStay2D(Collision2D collision)
@@ -366,7 +426,7 @@ namespace Lootopia
             rb.linearVelocity = knockback;
 
             UpdateHealthBar();
-            GameStateManager.Instance?.Sfx?.Play(SfxType.EnemyHit);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.EnemyHit, IsBoss ? 0.92f : 0.80f, IsBoss ? 0.84f : 1.0f);
             VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.5f, new Color(1f, 0.95f, 0.6f, 1f), 7, 4f);
             StartCoroutine(HitFlash());
 
@@ -380,6 +440,7 @@ namespace Lootopia
         {
             if (IsDead) return;
             IsDead = true;
+            DeathCycleCount++;
 
             // Enforce authoritative drop table & strictly prevent duplicate drops
             dropItem = LootopiaCatalog.GetDropForEnemy(enemyType);
@@ -409,7 +470,8 @@ namespace Lootopia
             rb.linearVelocity = Vector2.zero;
             rb.simulated = false;
 
-            StartCoroutine(DeathAndRespawnRoutine());
+            if (deathRespawnRoutine != null) StopCoroutine(deathRespawnRoutine);
+            deathRespawnRoutine = StartCoroutine(DeathAndRespawnRoutine());
         }
 
         private IEnumerator DeathAndRespawnRoutine()
@@ -447,13 +509,69 @@ namespace Lootopia
                 }
             }
 
-            // Anti-exploit farming caps: Boss Dragons NEVER respawn per run; regular monsters respawn up to EffectiveMaxRespawns times
-            if (!IsBoss && respawnDelay > 0f && respawnsUsed < EffectiveMaxRespawns)
+            if (IsBoss)
+            {
+                // Dragon Boss respawns automatically after exactly 45 seconds (pauses cleanly when gameplay is blocked)
+                IsRespawning = true;
+                RespawnCountdownRemaining = LootopiaRules.BossRespawnDelaySeconds;
+                while (RespawnCountdownRemaining > 0f)
+                {
+                    if (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked)
+                    {
+                        RespawnCountdownRemaining = Mathf.Max(0f, RespawnCountdownRemaining - Time.deltaTime);
+                    }
+                    yield return null;
+                }
+                IsRespawning = false;
+                RespawnCountdownRemaining = 0f;
+                respawnsUsed++;
+                RespawnBossCleanly();
+            }
+            else if (respawnDelay > 0f && respawnsUsed < EffectiveMaxRespawns)
             {
                 yield return new WaitForSeconds(respawnDelay);
                 respawnsUsed++;
                 RestoreAliveAtHome();
             }
+            deathRespawnRoutine = null;
+        }
+
+        private void RespawnBossCleanly()
+        {
+            // Prevent spawning directly on top of Julian
+            Vector3 spawnPos = homePosition;
+            if (playerTransform != null && Mathf.Abs(playerTransform.position.x - spawnPos.x) < 2.2f)
+            {
+                float offset = playerTransform.position.x <= spawnPos.x ? 2.6f : -2.6f;
+                spawnPos.x = Mathf.Clamp(spawnPos.x + offset, LootopiaRules.BossArenaMinX + 2f, LootopiaRules.BossArenaMaxX - 2f);
+            }
+
+            isDormant = false;
+            isIntroPlaying = false;
+            isSpecialActionRunning = false;
+            IsTelegraphing = false;
+            isAttackAnimActive = false;
+            hurtAnimTimer = 0f;
+            specialActionRoutine = null;
+            specialAttackTimer = 1.0f;
+            LastBossAttack = BossAttackType.None;
+            sameBossAttackStreak = 0;
+            BossHealthBarVisible = true;
+
+            RestoreAliveAtHome();
+            transform.position = spawnPos;
+            if (rb != null) rb.position = spawnPos;
+            if (playerTransform != null)
+            {
+                SetFacingDirection(playerTransform.position.x >= spawnPos.x ? 1f : -1f);
+            }
+            else
+            {
+                SetFacingDirection(-1f);
+            }
+
+            VfxFactory.SpawnBurst(spawnPos + Vector3.up * 1.1f, new Color(1f, 0.45f, 0.22f, 1f), 22, 6.4f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.BossRoar, 0.85f, 0.78f);
         }
 
         public void SetBossDormant(bool dormant)
@@ -468,7 +586,7 @@ namespace Lootopia
                 isAttackAnimActive = false;
                 hurtAnimTimer = 0f;
                 if (rb != null) rb.linearVelocity = Vector2.zero;
-                if (sr != null) sr.flipX = true; // face Julian entering from the left
+                SetFacingDirection(-1f); // face Julian entering from the left
                 BossHealthBarVisible = false;
             }
             else
@@ -496,11 +614,12 @@ namespace Lootopia
             BossHealthBarVisible = false;
             UpdateHealthBar();
 
-            if (sr != null) sr.flipX = true;
+            SetFacingDirection(-1f);
             Vector3 baseScale = initialScale == Vector3.zero ? Vector3.one : initialScale;
             float elapsed = 0f;
             float d = Mathf.Max(0.25f, duration);
             VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.9f, new Color(1f, 0.45f, 0.22f, 1f), 20, 6.2f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.BossRoar, 0.92f, 0.72f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.35f);
 
             while (elapsed < d && !IsDead)
@@ -535,6 +654,9 @@ namespace Lootopia
             isIntroPlaying = false;
             respawnsUsed = 0;
             specialActionRoutine = null;
+            deathRespawnRoutine = null;
+            IsRespawning = false;
+            RespawnCountdownRemaining = 0f;
             specialAttackTimer = IsBoss ? 0.9f : 2.8f;
             LastBossAttack = BossAttackType.None;
             sameBossAttackStreak = 0;
@@ -596,7 +718,8 @@ namespace Lootopia
         {
             var root = new GameObject("HpBar");
             root.transform.SetParent(transform, false);
-            root.transform.localPosition = new Vector3(0f, IsBoss ? 2.75f : (isFlying ? 1.40f : 1.35f), 0f);
+            float barY = IsBoss ? 5.35f : (enemyType == EnemyType.Goblin ? 2.55f : (isFlying ? 1.40f : 1.35f));
+            root.transform.localPosition = new Vector3(0f, barY, 0f);
             hpBarRoot = root.transform;
 
             float bgWidth = IsBoss ? 1.85f : 1.1f;
@@ -691,6 +814,7 @@ namespace Lootopia
             }
 
             IsTelegraphing = false;
+            GameStateManager.Instance?.Sfx?.Play(SfxType.SlimeAttack, 0.85f);
             if (rb != null && !IsDead) rb.linearVelocity = new Vector2(dirX * 4.2f, 2.2f);
             DealMeleeBoxHit(dirX, 0.75f, new Vector2(1.55f, 0.90f), 0.45f, 5.2f);
 
@@ -727,6 +851,7 @@ namespace Lootopia
 
             IsTelegraphing = false;
             if (sr != null && !IsDead) sr.color = Color.white;
+            GameStateManager.Instance?.Sfx?.Play(SfxType.GoblinAttack, 0.88f);
             if (rb != null && !IsDead) rb.linearVelocity = new Vector2(dirX * 7.2f, 1.8f);
             DealMeleeBoxHit(dirX, 1.05f, new Vector2(1.90f, 1.25f), 0.62f, 6.8f);
 
@@ -763,6 +888,7 @@ namespace Lootopia
 
             IsTelegraphing = false;
             if (sr != null && !IsDead) sr.color = Color.white;
+            GameStateManager.Instance?.Sfx?.Play(SfxType.FireballLaunch, 0.78f, 1.12f);
             SpawnProjectile(dirX, new Vector3(dirX * 0.75f, 0.58f, 0f), 7.2f, EffectiveAttackDamage, false, 0.34f);
 
             yield return new WaitForSeconds(0.32f);
@@ -920,7 +1046,7 @@ namespace Lootopia
             {
                 SpawnProjectile(dirX, new Vector3(dirX * 1.35f, 1.15f, 0f), 8.6f, EffectiveAttackDamage, true, 0.50f);
             }
-            GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.80f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.FireballLaunch, 0.96f, 0.82f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.14f, 0.16f);
             LootopiaInputManager.Instance?.TriggerVibration(0.25f, 0.20f, 0.15f);
 
@@ -933,7 +1059,7 @@ namespace Lootopia
                     float dy = Mathf.Abs(ph.transform.position.y - transform.position.y);
                     if (dx <= aoeWidth * 0.52f && dy <= 2.1f)
                     {
-                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(dirX * 8.0f, 5.2f), true);
+                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(dirX * 8.0f, 5.2f), true, canBeParried: true);
                     }
                 }
             }
@@ -1024,7 +1150,7 @@ namespace Lootopia
             SpawnSlamShockwave(impactWorld, slamWidth);
             VfxFactory.SpawnBurst(impactWorld, new Color(1f, 0.58f, 0.30f, 1f), 26, 7.2f);
             VfxFactory.SpawnBurst(impactWorld, new Color(0.86f, 0.78f, 0.70f, 1f), 14, 4.8f);
-            GameStateManager.Instance?.Sfx?.Play(SfxType.PowerStrike, 0.95f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.BossHeavySlam, 0.98f, 0.76f);
             FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.22f, 0.24f);
             LootopiaInputManager.Instance?.TriggerVibration(0.44f, 0.28f, 0.22f);
 
@@ -1039,7 +1165,8 @@ namespace Lootopia
                     if (Mathf.Abs(dx) <= slamWidth * 0.52f && dy <= 2.2f)
                     {
                         float pushDir = dx >= 0f ? 1f : -1f;
-                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(pushDir * 9.5f, 6.2f), true);
+                        // Heavy Slam is a wide ground shockwave AoE and cannot be parried
+                        ph.TakeDamage(EffectiveAttackDamage, new Vector2(pushDir * 9.5f, 6.2f), true, canBeParried: false);
                     }
                 }
             }

@@ -71,6 +71,16 @@ namespace Lootopia
 
             transform.position += new Vector3(directionX * speed * dt, 0f, 0f);
 
+            // Enforce Arena boundary on projectiles: normal monster shots cannot enter Boss Arena, Boss shots cannot exit Boss Arena
+            if ((!isBossAttack && transform.position.x >= LootopiaRules.BossArenaMinX) ||
+                (isBossAttack && transform.position.x < LootopiaRules.BossArenaMinX))
+            {
+                hasHit = true;
+                VfxFactory.SpawnBurst(transform.position, new Color(1f, 0.55f, 0.28f, 1f), 6, 3.2f);
+                Destroy(gameObject);
+                return;
+            }
+
             if (frames != null && frames.Length > 0 && sr != null)
             {
                 int idx = Mathf.FloorToInt(elapsed * animFps) % frames.Length;
@@ -88,7 +98,8 @@ namespace Lootopia
             if (ph != null)
             {
                 hasHit = true;
-                ph.TakeDamage(damage, new Vector2(directionX * (isBossAttack ? 7.8f : 5.2f), 4.5f), isBossAttack);
+                GameStateManager.Instance?.Sfx?.Play(SfxType.FireballHit, isBossAttack ? 0.94f : 0.76f, isBossAttack ? 0.85f : 1.08f);
+                ph.TakeDamage(damage, new Vector2(directionX * (isBossAttack ? 7.8f : 5.2f), 4.5f), isBossAttack, canBeParried: isBossAttack);
                 VfxFactory.SpawnBurst(transform.position, isBossAttack ? new Color(1f, 0.42f, 0.18f, 1f) : new Color(0.95f, 0.52f, 0.25f, 1f), isBossAttack ? 16 : 10, 5.2f);
                 Destroy(gameObject);
                 return;
@@ -98,6 +109,7 @@ namespace Lootopia
             if (!other.isTrigger && other.GetComponent<EnemyController2D>() == null && other.gameObject.layer == LayerMask.NameToLayer("Ground"))
             {
                 hasHit = true;
+                GameStateManager.Instance?.Sfx?.Play(SfxType.FireballHit, isBossAttack ? 0.65f : 0.48f, isBossAttack ? 0.88f : 1.10f);
                 VfxFactory.SpawnBurst(transform.position, new Color(1f, 0.55f, 0.28f, 1f), 8, 3.8f);
                 Destroy(gameObject);
             }

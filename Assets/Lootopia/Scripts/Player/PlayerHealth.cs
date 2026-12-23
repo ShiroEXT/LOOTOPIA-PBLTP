@@ -50,25 +50,38 @@ namespace Lootopia
             }
         }
 
-        public bool TakeDamage(int amount, Vector2 knockbackImpulse, bool isBossAttack = false)
+        public bool TakeDamage(int amount, Vector2 knockbackImpulse, bool isBossAttack = false, bool canBeParried = true)
         {
             if (amount <= 0 || invulnTimer > 0f || IsDead) return false;
             var gsm = GameStateManager.Instance;
             if (gsm != null && (gsm.CurrentState != GameState.Playing || gsm.IsGameplayBlocked)) return false;
 
-            // Regular monsters always deal strictly 1 HP per hit; Boss attacks deal their full 3x scaled damage
-            int appliedDamage = isBossAttack ? Mathf.Max(1, amount) : LootopiaRules.DamagePerEnemyHit;
+            bool parried = isBossAttack && canBeParried && combat != null && combat.IsParryActive;
+
+            // Regular monsters deal 1 HP; Boss attacks deal normal 3x damage, or strictly 2 HP when Parried
+            int appliedDamage = parried
+                ? LootopiaRules.ParryReducedBossDamage
+                : (isBossAttack ? Mathf.Max(1, amount) : LootopiaRules.DamagePerEnemyHit);
+
             CurrentHp = Mathf.Clamp(CurrentHp - appliedDamage, 0, maxHp);
             invulnTimer = invulnerabilityDuration;
             OnHealthChanged?.Invoke(CurrentHp, maxHp);
-            LootopiaInputManager.Instance?.TriggerVibration(isBossAttack ? 0.42f : 0.30f, isBossAttack ? 0.52f : 0.38f, isBossAttack ? 0.20f : 0.14f);
 
-            gsm?.Sfx?.Play(SfxType.PlayerHurt);
-            VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.7f, new Color(1f, 0.35f, 0.45f, 1f), 8, 3.5f);
+            if (parried)
+            {
+                combat.NotifyParrySuccess(knockbackImpulse);
+            }
+            else
+            {
+                LootopiaInputManager.Instance?.TriggerVibration(isBossAttack ? 0.42f : 0.30f, isBossAttack ? 0.52f : 0.38f, isBossAttack ? 0.20f : 0.14f);
+                gsm?.Sfx?.Play(SfxType.PlayerHurt);
+                VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.7f, new Color(1f, 0.35f, 0.45f, 1f), 8, 3.5f);
+            }
 
             if (CurrentHp <= 0)
             {
                 IsDead = true;
+                gsm?.Sfx?.Play(SfxType.PlayerDeath, 0.92f);
                 invulnTimer = 0f;
                 controller?.SetSkillMovementLock(false);
                 controller?.CancelDash(false);
@@ -86,16 +99,37 @@ namespace Lootopia
                 return true;
             }
 
-            spriteAnimator?.PlayHurt();
+            if (!parried)
+            {
+                spriteAnimator?.PlayHurt();
+            }
             if (controller != null && !controller.IsDashing)
             {
-                controller.ApplyKnockback(knockbackImpulse, 0.22f);
+                controller.ApplyKnockback(parried ? knockbackImpulse * 0.45f : knockbackImpulse, parried ? 0.14f : 0.22f);
             }
 
             if (flashRoutine != null) StopCoroutine(flashRoutine);
-            flashRoutine = StartCoroutine(HurtInvulnFeedback());
+            flashRoutine = StartCoroutine(parried ? ParryFlashFeedback() : HurtInvulnFeedback());
 
             return true;
+        }
+
+        private IEnumerator ParryFlashFeedback()
+        {
+            if (sr == null) yield break;
+            sr.color = new Color(0.75f, 0.98f, 1f, 1f);
+            yield return new WaitForSeconds(0.12f);
+
+            bool dim = true;
+            while (invulnTimer > 0f && !IsDead)
+            {
+                sr.color = dim ? new Color(1f, 0.96f, 0.78f, 0.72f) : Color.white;
+                dim = !dim;
+                yield return new WaitForSeconds(0.08f);
+            }
+
+            if (sr != null && !IsDead) sr.color = Color.white;
+            flashRoutine = null;
         }
 
         public void PlayDeathAnimation(float duration)

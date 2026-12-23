@@ -27,6 +27,10 @@ namespace Lootopia
         public float VictoryLumenTarget => Mathf.Max(1f, victoryLumenTarget);
         public float StartingLumen => Mathf.Max(0f, startingLumen);
         public bool IsTransitioningToBoss { get; private set; }
+        public bool IsPlayerInBossArena { get; private set; }
+        public event Action<bool> OnBossArenaStateChanged;
+        private PlayerController2D cachedPlayer;
+        private PlayerCombat cachedPlayerCombat;
         public bool BossPhaseActive { get; private set; }
         public bool IsGameplayBlocked => CurrentState != GameState.Playing || IsTransitioningToBoss || (UIState != null && UIState.IsGameplayInputBlocked);
         public bool CanTransact => CurrentState == GameState.Playing && !IsTransitioningToBoss;
@@ -159,6 +163,7 @@ namespace Lootopia
         private void Update()
         {
             if (CurrentState != GameState.Playing) return;
+            UpdatePlayerArenaZone();
             if (UIState != null && UIState.IsPaused) return;
             marketTimer += Time.deltaTime;
             if (marketTimer >= marketTickInterval)
@@ -166,6 +171,27 @@ namespace Lootopia
                 marketTimer = 0f;
                 Market?.TriggerMarketTick(false);
             }
+        }
+
+        public void UpdatePlayerArenaZone()
+        {
+            if (cachedPlayer == null) cachedPlayer = FindFirstObjectByType<PlayerController2D>();
+            if (cachedPlayer == null) return;
+            float px = cachedPlayer.transform.position.x;
+            bool nextInBoss = IsPlayerInBossArena
+                ? px >= LootopiaRules.BossArenaExitX
+                : px >= LootopiaRules.BossArenaMinX;
+
+            if (nextInBoss == IsPlayerInBossArena) return;
+            IsPlayerInBossArena = nextInBoss;
+
+            if (!IsPlayerInBossArena)
+            {
+                // Safely cancel any active Parry/QTE when Julian exits Boss Arena into Monster Arena
+                if (cachedPlayerCombat == null) cachedPlayerCombat = cachedPlayer.GetComponent<PlayerCombat>();
+                cachedPlayerCombat?.CancelParryOnly();
+            }
+            OnBossArenaStateChanged?.Invoke(IsPlayerInBossArena);
         }
 
         private void SetGameState(GameState next)
@@ -215,7 +241,7 @@ namespace Lootopia
             }
 
             SetGameState(GameState.Victory);
-            Sfx?.Play(SfxType.CryptoTrade, 1f);
+            Sfx?.Play(SfxType.Victory, 0.95f);
             UIState?.OpenPanel(UIPanelType.Victory);
             SubmitRunToLeaderboard(RunOutcomeType.Victory);
         }
@@ -274,7 +300,7 @@ namespace Lootopia
             }
 
             SetGameState(GameState.GameOver);
-            Sfx?.Play(SfxType.Error, 1f);
+            Sfx?.Play(SfxType.GameOver, 0.95f);
             UIState?.OpenPanel(UIPanelType.GameOver);
             SubmitRunToLeaderboard(RunOutcomeType.GameOver);
         }
@@ -714,7 +740,7 @@ namespace Lootopia
                 LootopiaLocalization.Get("boss_intro_title"),
                 LootopiaLocalization.Get("boss_intro_sub"),
                 true);
-            Sfx?.Play(SfxType.PowerStrike, 0.9f);
+            Sfx?.Play(SfxType.BossRoar, 0.95f, 0.75f);
             if (primaryBoss != null)
             {
                 yield return StartCoroutine(primaryBoss.PlayBossIntroPose(1.35f));

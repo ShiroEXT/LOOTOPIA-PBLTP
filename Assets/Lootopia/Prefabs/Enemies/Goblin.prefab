@@ -155,17 +155,17 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 0.58}
+  m_Offset: {x: 0, y: 1.1}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5833334, y: -0.08}
-    oldSize: {x: 1.2, y: 1.25}
+    oldSize: {x: 2.4, y: 2.5}
     newSize: {x: 1, y: 1.25}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 0.88, y: 1.16}
+  m_Size: {x: 1.55, y: 2.2}
   m_EdgeRadius: 0
 --- !u!114 &7803198092377402606
 MonoBehaviour:
@@ -231,6 +231,7 @@ MonoBehaviour:
   - {fileID: 5525278479941978280, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
   - {fileID: 3095961235449801264, guid: c644b58b95c8d1649a726bc2a29802aa, type: 3}
   projectileFrames: []
+  spriteFacesLeftByDefault: 0
   idleFps: 6
   moveFps: 9
   attackFps: 12

@@ -2135,14 +2135,14 @@ namespace Lootopia.Editor
             ConfigurePlayerSpriteFolder($"{monRoot}/Slime/Hurt", 160f, new Vector2(0.50f, 41f / 320f), 512);
             ConfigurePlayerSpriteFolder($"{monRoot}/Slime/Death", 160f, new Vector2(0.50f, 41f / 320f), 512);
 
-            // 2. Configure Red Dragon Boss PNGs (640x640, char=629x539, botPad=41, PPU=220 -> ~2.45u tall)
-            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Idle", 220f, new Vector2(0.50f, 41f / 640f), 1024);
-            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Attack", 220f, new Vector2(0.50f, 41f / 640f), 1024);
-            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Hurt", 220f, new Vector2(0.50f, 41f / 640f), 1024);
-            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Death", 220f, new Vector2(0.50f, 41f / 640f), 1024);
+            // 2. Configure Red Dragon Boss PNGs (640x640, char=629x539, botPad=41, PPU=110 -> 2x scale ~4.90u tall)
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Idle", 110f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Attack", 110f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Hurt", 110f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Death", 110f, new Vector2(0.50f, 41f / 640f), 1024);
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Fireball", 180f, new Vector2(0.50f, 0.50f), 512);
 
-            // 3. Configure Damin & Goblin .aseprite importers (PPU & Point filter via SerializedObject)
+            // 3. Configure Damin & Goblin .aseprite importers (Goblin PPU=10 -> 2x scale ~2.50u tall)
             ConfigureAsepriteAsset($"{monRoot}/Damin/damin_idle.aseprite", 24f);
             ConfigureAsepriteAsset($"{monRoot}/Damin/damin_move.aseprite", 240f);
             ConfigureAsepriteAsset($"{monRoot}/Damin/damin_attack.aseprite", 24f);
@@ -2150,11 +2150,11 @@ namespace Lootopia.Editor
             ConfigureAsepriteAsset($"{monRoot}/Damin/damin_hurt.aseprite", 24f);
             ConfigureAsepriteAsset($"{monRoot}/Damin/damin_death.aseprite", 24f);
 
-            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_idle.aseprite", 20f);
-            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_run.aseprite", 20f);
-            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_attack.aseprite", 20f);
-            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_hurt.aseprite", 20f);
-            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_death.aseprite", 20f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_idle.aseprite", 10f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_run.aseprite", 10f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_attack.aseprite", 10f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_hurt.aseprite", 10f);
+            ConfigureAsepriteAsset($"{monRoot}/Goblin/goblin_death.aseprite", 10f);
 
             Sprite[] slimeIdle = LoadIndexedSprites($"{monRoot}/Slime/Idle/slime_idle_", 4);
             Sprite[] slimeMove = LoadIndexedSprites($"{monRoot}/Slime/Move/slime_move_", 6);
@@ -2184,8 +2184,8 @@ namespace Lootopia.Editor
             // Apply to Enemy Prefabs
             ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Slime.prefab", slimeIdle, slimeMove, slimeAtk, slimeHurt, slimeDeath, null, new Vector2(0.95f, 0.75f), new Vector2(0f, 0.375f));
             ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Damin.prefab", daminIdle, daminMove, daminAtk, daminHurt, daminDeath, daminFire, new Vector2(0.95f, 0.95f), new Vector2(0f, 0.55f));
-            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Goblin.prefab", gobIdle, gobRun, gobAtk, gobHurt, gobDeath, null, new Vector2(0.88f, 1.16f), new Vector2(0f, 0.58f));
-            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Dragon.prefab", dragonIdle, dragonIdle, dragonAtk, dragonHurt, dragonDeath, dragonFire, new Vector2(2.10f, 2.05f), new Vector2(0f, 1.025f));
+            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Goblin.prefab", gobIdle, gobRun, gobAtk, gobHurt, gobDeath, null, new Vector2(1.55f, 2.20f), new Vector2(0f, 1.10f));
+            ApplyMonsterToPrefab("Assets/Lootopia/Prefabs/Enemies/Dragon.prefab", dragonIdle, dragonIdle, dragonAtk, dragonHurt, dragonDeath, dragonFire, new Vector2(3.90f, 4.00f), new Vector2(0f, 2.00f));
 
             // Apply to all Enemy instances in LootopiaCity.unity
             string prevScene = EditorSceneManager.GetActiveScene().path;
@@ -2207,11 +2207,11 @@ namespace Lootopia.Editor
                         updated++;
                         break;
                     case EnemyType.Goblin:
-                        ApplyMonsterToObject(e.gameObject, gobIdle, gobRun, gobAtk, gobHurt, gobDeath, null, new Vector2(0.88f, 1.16f), new Vector2(0f, 0.58f));
+                        ApplyMonsterToObject(e.gameObject, gobIdle, gobRun, gobAtk, gobHurt, gobDeath, null, new Vector2(1.55f, 2.20f), new Vector2(0f, 1.10f));
                         updated++;
                         break;
                     case EnemyType.Dragon:
-                        ApplyMonsterToObject(e.gameObject, dragonIdle, dragonIdle, dragonAtk, dragonHurt, dragonDeath, dragonFire, new Vector2(2.10f, 2.05f), new Vector2(0f, 1.025f));
+                        ApplyMonsterToObject(e.gameObject, dragonIdle, dragonIdle, dragonAtk, dragonHurt, dragonDeath, dragonFire, new Vector2(3.90f, 4.00f), new Vector2(0f, 2.00f));
                         updated++;
                         break;
                 }

@@ -109,11 +109,20 @@ namespace Lootopia
         private TextMeshProUGUI powerKeyBadgeText;
         private Image powerKeyPadIcon;
 
+        private Image parrySlotBg;
+        private Image parryIconImage;
+        private Image parryCooldownOverlay;
+        private TextMeshProUGUI parryCountdownText;
+        private TextMeshProUGUI parryStatusText;
+        private TextMeshProUGUI parryKeyBadgeText;
+        private Image parryKeyPadIcon;
+
         private static Sprite s_whiteUiSprite;
 
         // Modal containers
         private GameObject modalBackdrop;
         private CanvasGroup modalBackdropGroup;
+        private LootopiaBackgroundBlur backgroundBlur;
         private GameObject inventoryPanel;
         private GameObject merchantPanel;
         private GameObject dialoguePanel;
@@ -125,10 +134,29 @@ namespace Lootopia
         private GameObject gameOverPanel;
         private GameObject victoryPanel;
 
-        // Dynamic TMP text & button references (4 monster drop items)
+        // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar) & Respawn Countdown Pill
+        private GameObject bossHudBar;
+        private Image bossHudFill;
+        private TextMeshProUGUI bossHudNameText;
+        private TextMeshProUGUI bossHudHpText;
+        private float bossHudDisplayedRatio = 1f;
+        private GameObject bossRespawnPill;
+        private TextMeshProUGUI bossRespawnText;
+
+        // Dynamic TMP text & button references (4 monster drop items — Ransel ID 2-column layout)
+        private int selectedInvIndex;
+        private readonly Image[] invListBtnImages = new Image[4];
+        private readonly TextMeshProUGUI[] invListBtnTexts = new TextMeshProUGUI[4];
+        private Image invDetailIcon;
+        private TextMeshProUGUI invDetailNameText;
+        private TextMeshProUGUI invDetailQtyText;
+        private TextMeshProUGUI invDetailValueText;
+        private TextMeshProUGUI invDetailDescText;
+        private Button invSellAllBtn;
         private TextMeshProUGUI inventorySummaryText;
         private readonly TextMeshProUGUI[] invNameTexts = new TextMeshProUGUI[4];
         private readonly TextMeshProUGUI[] invQtyTexts = new TextMeshProUGUI[4];
+        private float lastTradeUnscaledTime = -10f;
         private TextMeshProUGUI merchantBalanceText;
         private TextMeshProUGUI merchantGreetingText;
         private readonly TextMeshProUGUI[] merchQtyTexts = new TextMeshProUGUI[4];
@@ -187,9 +215,14 @@ namespace Lootopia
         private readonly Image[] eduTabImages = new Image[4];
         private readonly TextMeshProUGUI[] eduTabTexts = new TextMeshProUGUI[4];
 
-        // Settings elements (Language + Audio)
+        // Settings elements (Language + Master/SFX/BGM Audio)
         private Slider volumeSlider;
         private TextMeshProUGUI volumeLabel;
+        private Slider sfxVolumeSlider;
+        private TextMeshProUGUI sfxVolumeLabel;
+        private Slider bgmVolumeSlider;
+        private TextMeshProUGUI bgmVolumeLabel;
+        private UIPanelType lastOpenedPanel = UIPanelType.None;
         private TextMeshProUGUI sfxToggleText;
         private Image sfxToggleImage;
         private Image langIdBtnImage;
@@ -499,6 +532,7 @@ namespace Lootopia
             }
 
             UpdateSkillCooldownUI();
+            UpdateBossHudBar();
         }
 
         private void BindEvents()
@@ -613,6 +647,32 @@ namespace Lootopia
                 pwrRem, pwrDur,
                 powerSlotBg, FallbackSprite(panelGold, panelSprite),
                 powerIconImage, powerCooldownOverlay, powerCountdownText, powerStatusText);
+
+            if (parrySlotBg != null)
+            {
+                bool parryActive = playerCombat != null && playerCombat.IsParryActive;
+                float parryRem = playerCombat != null ? playerCombat.ParryCooldownRemaining : 0f;
+                float parryDur = playerCombat != null ? playerCombat.ParryCooldownDuration : LootopiaRules.ParryCooldownSeconds;
+                if (parryActive)
+                {
+                    parrySlotBg.sprite = LootopiaUIDesignSystem.ListSelectedPink;
+                    if (parryIconImage != null) parryIconImage.color = Color.white;
+                    if (parryCooldownOverlay != null) parryCooldownOverlay.fillAmount = 0f;
+                    if (parryCountdownText != null) parryCountdownText.text = "";
+                    if (parryStatusText != null)
+                    {
+                        parryStatusText.text = "ACTIVE!";
+                        parryStatusText.color = LootopiaUIDesignSystem.InkLight;
+                    }
+                }
+                else
+                {
+                    ApplySkillSlotState(
+                        parryRem, parryDur,
+                        parrySlotBg, LootopiaUIDesignSystem.WindowCream,
+                        parryIconImage, parryCooldownOverlay, parryCountdownText, parryStatusText);
+                }
+            }
         }
 
         private void ApplyDashChargeSlotState(int available, int maxCharges, float nextRecoveryRemaining, float chargeDuration)
@@ -704,7 +764,26 @@ namespace Lootopia
         private void HandlePanelChanged(UIPanelType active)
         {
             bool any = active != UIPanelType.None;
-            if (modalBackdrop != null) modalBackdrop.SetActive(any);
+            if (active != lastOpenedPanel)
+            {
+                if (lastOpenedPanel == UIPanelType.None && any && active != UIPanelType.Victory && active != UIPanelType.GameOver)
+                {
+                    gsm?.Sfx?.Play(SfxType.PanelOpen, 0.45f);
+                }
+                else if (lastOpenedPanel != UIPanelType.None && !any)
+                {
+                    gsm?.Sfx?.Play(SfxType.PanelClose, 0.40f);
+                }
+                lastOpenedPanel = active;
+            }
+            if (backgroundBlur != null)
+            {
+                backgroundBlur.SetBlurActive(any);
+            }
+            else if (modalBackdrop != null)
+            {
+                modalBackdrop.SetActive(any);
+            }
             if (inventoryPanel != null) inventoryPanel.SetActive(active == UIPanelType.Inventory);
             if (merchantPanel != null) merchantPanel.SetActive(active == UIPanelType.Merchant);
             if (dialoguePanel != null) dialoguePanel.SetActive(active == UIPanelType.Dialogue);
@@ -958,6 +1037,17 @@ namespace Lootopia
                 {
                     invQtyTexts[i].text = $"x{qty}\n<size=16>{LootopiaLocalization.Format("inv_price_per", info.BaseSellPrice)}</size>";
                 }
+                if (invListBtnImages[i] != null)
+                {
+                    bool isSel = i == selectedInvIndex;
+                    invListBtnImages[i].sprite = isSel ? LootopiaUIDesignSystem.ListSelectedPink : LootopiaUIDesignSystem.ListNormalGray;
+                }
+                if (invListBtnTexts[i] != null)
+                {
+                    bool isSel = i == selectedInvIndex;
+                    invListBtnTexts[i].color = isSel ? LootopiaUIDesignSystem.InkLight : LootopiaUIDesignSystem.InkDark;
+                    invListBtnTexts[i].text = $"{locName.ToUpperInvariant()}  (x{qty})";
+                }
                 if (merchQtyTexts[i] != null)
                 {
                     merchQtyTexts[i].text = LootopiaLocalization.Format("merch_row_info", locName, qty, info.BaseSellPrice);
@@ -983,6 +1073,27 @@ namespace Lootopia
                 if (merchSellAllBtns[i] != null) merchSellAllBtns[i].interactable = qty > 0;
             }
             if (merchSellEverythingBtn != null) merchSellEverythingBtn.interactable = gsm.Inventory.GetTotalItemCount() > 0;
+            if (invSellAllBtn != null) invSellAllBtn.interactable = gsm.Inventory.GetTotalItemCount() > 0;
+
+            // Update Ransel ID Right-Column Detail Card for selected item
+            if (items.Length > 0)
+            {
+                int sIdx = Mathf.Clamp(selectedInvIndex, 0, items.Length - 1);
+                var selId = items[sIdx];
+                var selInfo = LootopiaCatalog.GetItem(selId);
+                int selQty = gsm.Inventory.GetQuantity(selId);
+                string selName = LootopiaCatalog.GetLocalizedItemName(selId);
+                string selDesc = LootopiaCatalog.GetLocalizedItemDescription(selId);
+                if (invDetailIcon != null) invDetailIcon.sprite = GetItemSprite(selId);
+                if (invDetailNameText != null) invDetailNameText.text = $"<b>{selName.ToUpperInvariant()}</b>";
+                if (invDetailQtyText != null) invDetailQtyText.text = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
+                    ? $"Jumlah Dimiliki: <b>x{selQty}</b>"
+                    : $"Owned Quantity: <b>x{selQty}</b>";
+                if (invDetailValueText != null) invDetailValueText.text = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
+                    ? $"Nilai Jual: <b>{selInfo.BaseSellPrice:0.##} LMN</b> / unit  (Total: {selQty * selInfo.BaseSellPrice:0.##} LMN)"
+                    : $"Sell Value: <b>{selInfo.BaseSellPrice:0.##} LMN</b> / unit  (Total: {selQty * selInfo.BaseSellPrice:0.##} LMN)";
+                if (invDetailDescText != null) invDetailDescText.text = selDesc;
+            }
 
             if (inventorySummaryText != null)
             {
@@ -1050,12 +1161,12 @@ namespace Lootopia
                 if (coinTabImages[i] != null)
                 {
                     coinTabImages[i].sprite = isSel
-                        ? FallbackSprite(panelGold, panelSprite)
-                        : FallbackSprite(panelCream, panelSprite);
+                        ? LootopiaUIDesignSystem.ListSelectedPink
+                        : LootopiaUIDesignSystem.ListNormalGray;
                 }
                 if (coinTabTexts[i] != null)
                 {
-                    coinTabTexts[i].color = InkDark;
+                    coinTabTexts[i].color = isSel ? LootopiaUIDesignSystem.InkLight : LootopiaUIDesignSystem.InkDark;
                     coinTabTexts[i].text = $"{c.Symbol}\n{c.CurrentPrice:0.00} ({c.ChangePercent:+0.00;-0.00;0.00}%)";
                 }
             }
@@ -1089,21 +1200,23 @@ namespace Lootopia
                 }
             }
 
-            // Education tabs & body
+            // Education tabs & body (Edukasi ID pink selected / gray unselected)
+            string[] roman = { "I", "II", "III", "IV" };
             for (int i = 0; i < eduTabImages.Length; i++)
             {
                 bool active = i == selectedEduTopic;
                 if (eduTabImages[i] != null)
                 {
-                    eduTabImages[i].sprite = active ? FallbackSprite(panelTeal, panelSprite) : FallbackSprite(panelPeach, panelSprite);
+                    eduTabImages[i].sprite = active ? LootopiaUIDesignSystem.ListSelectedPink : LootopiaUIDesignSystem.ListNormalGray;
                 }
                 if (eduTabTexts[i] != null)
                 {
-                    eduTabTexts[i].color = active ? InkLight : InkDark;
-                    eduTabTexts[i].text = LootopiaLocalization.Format("edu_tab", i + 1);
+                    eduTabTexts[i].color = active ? LootopiaUIDesignSystem.InkLight : LootopiaUIDesignSystem.InkDark;
+                    string prefix = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian ? "BAGIAN" : "PART";
+                    eduTabTexts[i].text = $"{prefix} {roman[i % roman.Length]}";
                 }
             }
-            if (eduTitleText != null) eduTitleText.text = LootopiaLocalization.Get(EduTitleKeys[selectedEduTopic]);
+            if (eduTitleText != null) eduTitleText.text = $"DARI: DEV.  —  {LootopiaLocalization.Get(EduTitleKeys[selectedEduTopic])}";
             if (eduBodyText != null) eduBodyText.text = LootopiaLocalization.Get(EduBodyKeys[selectedEduTopic]);
 
             // Settings (Language + Audio)
@@ -1116,6 +1229,14 @@ namespace Lootopia
             if (volumeLabel != null && gsm.Sfx != null)
             {
                 volumeLabel.text = LootopiaLocalization.Format("settings_volume", Mathf.RoundToInt(gsm.Sfx.MasterVolume * 100f));
+            }
+            if (sfxVolumeLabel != null && gsm.Sfx != null)
+            {
+                sfxVolumeLabel.text = $"SFX Volume: {Mathf.RoundToInt(gsm.Sfx.SfxVolume * 100f)}%";
+            }
+            if (bgmVolumeLabel != null && gsm.Sfx != null)
+            {
+                bgmVolumeLabel.text = $"BGM Volume: {Mathf.RoundToInt(gsm.Sfx.BgmVolume * 100f)}%";
             }
             if (sfxToggleText != null && gsm.Sfx != null)
             {
@@ -1137,7 +1258,9 @@ namespace Lootopia
             }
             if (victorySummaryText != null)
             {
-                victorySummaryText.text = LootopiaLocalization.Format("victory_summary",
+                string nick = LeaderboardManager.EnsureInstance().PlayerNickname;
+                string nickLine = string.IsNullOrWhiteSpace(nick) ? "" : $"<b>{nick}</b>\n";
+                victorySummaryText.text = nickLine + LootopiaLocalization.Format("victory_summary",
                     gsm.Wallet.LumenBalance, gsm.VictoryLumenTarget,
                     gsm.CompletedMilestonesCount, gsm.TotalMilestonesCount,
                     gsm.MonstersDefeatedCount, gsm.TotalCombatIncome,
@@ -1149,8 +1272,9 @@ namespace Lootopia
         {
             BuildTopHud();
 
-            modalBackdrop = CreateSolidPanel(transform, "ModalBackdrop", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.14f, 0.13f, 0.25f, 0.68f));
+            modalBackdrop = CreateSolidPanel(transform, "ModalBackdrop", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
             modalBackdropGroup = modalBackdrop.AddComponent<CanvasGroup>();
+            backgroundBlur = LootopiaBackgroundBlur.AttachToBackdrop(modalBackdrop);
             modalBackdrop.SetActive(false);
 
             BuildInventoryPanel();
@@ -1222,10 +1346,11 @@ namespace Lootopia
             hrt.offsetMin = new Vector2(0f, -124f);
             hrt.offsetMax = Vector2.zero;
 
-            // --- TOP-LEFT STATUS CARD (Cream Pocket Panel: 7-Heart HP Bar + 3 Lives + Coin Lumen + Net Worth) ---
+            // --- TOP-LEFT STATUS CARD (Retro Pastel Cream Panel: 7-Heart HP Bar + 3 Lives + Coin Lumen + Net Worth) ---
             var statusCard = CreateSlicedPanel(hudRoot.transform, "StatusCard",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -112f), new Vector2(748f, -14f),
-                FallbackSprite(panelCream, panelSprite));
+                LootopiaUIDesignSystem.WindowCream);
+            LootopiaUIDesignSystem.AddWindowShadow(statusCard);
 
             // Pocket 7-Heart Health Bezel (7 discrete heart icons tied directly to PlayerHealth 0..7, zero 0-100 text)
             var hpBezel = CreateSlicedPanel(statusCard.transform, "HpBezel",
@@ -1296,6 +1421,44 @@ namespace Lootopia
             newsText.fontSizeMax = 18f;
             newsText.overflowMode = TextOverflowModes.Ellipsis;
 
+            // --- BOSS HEALTH BAR (Top-Center, retro pastel pixel-art frame, auto-shown when Boss is active) ---
+            bossHudBar = CreateSlicedPanel(hudRoot.transform, "BossHudBar",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -158f), new Vector2(240f, -112f),
+                LootopiaUIDesignSystem.WindowCream);
+            LootopiaUIDesignSystem.AddWindowShadow(bossHudBar);
+            var bossTrack = CreateSlicedPanel(bossHudBar.transform, "BossHpTrack",
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(12f, 8f), new Vector2(-12f, 22f),
+                LootopiaUIDesignSystem.NavyPill);
+            var bossFillGo = new GameObject("BossHpFill");
+            bossFillGo.transform.SetParent(bossTrack.transform, false);
+            var bfrt = bossFillGo.AddComponent<RectTransform>();
+            bfrt.anchorMin = Vector2.zero; bfrt.anchorMax = Vector2.one;
+            bfrt.offsetMin = new Vector2(3f, 3f); bfrt.offsetMax = new Vector2(-3f, -3f);
+            bossHudFill = bossFillGo.AddComponent<Image>();
+            bossHudFill.sprite = GetWhiteUiSprite();
+            bossHudFill.type = Image.Type.Filled;
+            bossHudFill.fillMethod = Image.FillMethod.Horizontal;
+            bossHudFill.fillAmount = 1f;
+            bossHudFill.color = LootopiaUIDesignSystem.RoseHeader;
+            bossHudNameText = CreateTmpText(bossHudBar.transform, "BossName", "RED DRAGON BOSS", LootopiaTextStyle.Button, 15.5f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.MidlineLeft,
+                new Vector2(0f, 1f), new Vector2(0.65f, 1f), new Vector2(14f, -24f), new Vector2(0f, -4f));
+            bossHudHpText = CreateTmpText(bossHudBar.transform, "BossHpVal", "450 / 450", LootopiaTextStyle.Caption, 15f, LootopiaUIDesignSystem.RoseHeader, TextAlignmentOptions.MidlineRight,
+                new Vector2(0.65f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(-14f, -4f));
+            bossHudBar.SetActive(false);
+
+            // Compact Boss Respawn Countdown Pill (shown only during 45s Dragon Boss respawn window)
+            bossRespawnPill = CreateSlicedPanel(hudRoot.transform, "BossRespawnPill",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-210f, -152f), new Vector2(210f, -116f),
+                LootopiaUIDesignSystem.WindowCream);
+            LootopiaUIDesignSystem.AddWindowShadow(bossRespawnPill);
+            bossRespawnText = CreateTmpText(bossRespawnPill.transform, "RespawnText", "", LootopiaTextStyle.Button, 15.5f, LootopiaUIDesignSystem.RoseHeader, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(12f, 2f), new Vector2(-12f, -2f));
+            bossRespawnText.textWrappingMode = TextWrappingModes.NoWrap;
+            bossRespawnText.enableAutoSizing = true;
+            bossRespawnText.fontSizeMin = 12f;
+            bossRespawnText.fontSizeMax = 15.5f;
+            bossRespawnPill.SetActive(false);
+
             // --- FLOATING TOAST NOTIFICATION BANNER ---
             var toastPanel = CreateSlicedPanel(transform, "ToastBanner",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-430f, -168f), new Vector2(430f, -118f),
@@ -1316,6 +1479,63 @@ namespace Lootopia
             gsm?.UIState?.TogglePanel(type);
         }
 
+        private void UpdateBossHudBar()
+        {
+            if (bossHudBar == null) return;
+            bool inBossArena = gsm != null && gsm.IsPlayerInBossArena;
+            EnemyController2D activeBoss = null;
+            float soonestRespawn = float.MaxValue;
+            var enemies = FindObjectsByType<EnemyController2D>(FindObjectsSortMode.None);
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                var e = enemies[i];
+                if (e == null || !e.IsBoss) continue;
+                if (!e.IsDead && e.BossHealthBarVisible && activeBoss == null)
+                {
+                    activeBoss = e;
+                }
+                if (e.IsRespawning && e.RespawnCountdownRemaining > 0f && e.RespawnCountdownRemaining < soonestRespawn)
+                {
+                    soonestRespawn = e.RespawnCountdownRemaining;
+                }
+            }
+
+            if (bossRespawnPill != null)
+            {
+                bool showCountdown = activeBoss == null && soonestRespawn < float.MaxValue;
+                if (bossRespawnPill.activeSelf != showCountdown) bossRespawnPill.SetActive(showCountdown);
+                if (showCountdown && bossRespawnText != null)
+                {
+                    int sec = Mathf.CeilToInt(soonestRespawn);
+                    bossRespawnText.text = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
+                        ? $"Boss Naga respawn dalam {sec} dtk"
+                        : $"Dragon Boss respawns in {sec}s";
+                }
+            }
+
+            // Strictly hide Dragon Boss Health Bar whenever Julian is outside Boss Arena (Monster Arena)
+            if (!inBossArena || activeBoss == null)
+            {
+                if (bossHudBar.activeSelf) bossHudBar.SetActive(false);
+                return;
+            }
+            if (!bossHudBar.activeSelf)
+            {
+                bossHudBar.SetActive(true);
+                bossHudDisplayedRatio = Mathf.Clamp01(activeBoss.CurrentHp / (float)Mathf.Max(1, activeBoss.MaxHp));
+            }
+            float targetRatio = Mathf.Clamp01(activeBoss.CurrentHp / (float)Mathf.Max(1, activeBoss.MaxHp));
+            bossHudDisplayedRatio = Mathf.MoveTowards(bossHudDisplayedRatio, targetRatio, Time.deltaTime * 2.8f);
+            if (bossHudFill != null) bossHudFill.fillAmount = bossHudDisplayedRatio;
+            if (bossHudNameText != null)
+            {
+                bossHudNameText.text = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
+                    ? "BOSS NAGA MERAH"
+                    : "RED DRAGON BOSS";
+            }
+            if (bossHudHpText != null) bossHudHpText.text = $"{activeBoss.CurrentHp} / {activeBoss.MaxHp}";
+        }
+
         private void BuildSkillHudBar(Transform hudRoot)
         {
             var bar = new GameObject("SkillHudBar");
@@ -1324,7 +1544,7 @@ namespace Lootopia
             brt.anchorMin = new Vector2(0f, 1f);
             brt.anchorMax = new Vector2(0f, 1f);
             brt.offsetMin = new Vector2(18f, -206f);
-            brt.offsetMax = new Vector2(464f, -120f);
+            brt.offsetMax = new Vector2(648f, -120f);
 
             var dashCard = CreateSkillHudCard(
                 bar.transform, "SkillSlot_Dash", "DASH", "Left Shift",
@@ -1362,6 +1582,14 @@ namespace Lootopia
                 246f, 446f,
                 out powerSlotBg, out powerIconImage, out powerCooldownOverlay, out powerCountdownText, out powerStatusText,
                 out powerKeyBadgeText, out powerKeyPadIcon);
+
+            CreateSkillHudCard(
+                bar.transform, "SkillSlot_Parry", "PARRY", "E",
+                BuildParryShieldIcon(),
+                LootopiaUIDesignSystem.WindowCream,
+                454f, 630f,
+                out parrySlotBg, out parryIconImage, out parryCooldownOverlay, out parryCountdownText, out parryStatusText,
+                out parryKeyBadgeText, out parryKeyPadIcon);
 
             // Compact Dungeon Milestone pill beneath skill bar (keeps entire combat lane clear!)
             var progPill = CreateSlicedPanel(hudRoot, "DungeonProgressPill",
@@ -1495,6 +1723,31 @@ namespace Lootopia
             return Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 32f);
         }
 
+        private static Sprite BuildParryShieldIcon()
+        {
+            const int s = 16;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            Color navy = LootopiaUIDesignSystem.DarkNavy;
+            Color cyan = new Color32(128, 223, 223, 255);
+            Color pink = LootopiaUIDesignSystem.SoftPink;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    int dx = Mathf.Abs(x - 7);
+                    bool inShield = (y >= 8 && y <= 14 && dx <= 5) ||
+                                    (y >= 4 && y < 8 && dx <= (y - 3)) ||
+                                    (y >= 2 && y < 4 && dx <= (y - 1));
+                    bool border = inShield && (y == 14 || dx == 5 || (y < 8 && dx == (y >= 4 ? y - 3 : y - 1)) || y == 2);
+                    if (!inShield) tex.SetPixel(x, y, Color.clear);
+                    else if (border) tex.SetPixel(x, y, navy);
+                    else tex.SetPixel(x, y, (x == 7 || y == 10) ? pink : cyan);
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 32f);
+        }
+
         private Button CreateHudActionBtn(
             Transform parent, string name, string label, Sprite bgSprite, Sprite icon, Color textColor,
             ref float rightOffset, float width, UnityEngine.Events.UnityAction onClick)
@@ -1517,23 +1770,35 @@ namespace Lootopia
             var win = CreateSlicedPanel(modalBackdrop.transform, name,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(-width * 0.5f, -height * 0.5f), new Vector2(width * 0.5f, height * 0.5f),
-                FallbackSprite(panelCream, panelSprite));
+                LootopiaUIDesignSystem.WindowCream);
+            LootopiaUIDesignSystem.AddWindowShadow(win);
+            win.AddComponent<RetroPanelAnimator>();
 
-            // Colored Pocket Header Bar
+            // Unified Retro Pixel-Art Pink / Rose Header Bar (matching Ransel ID & Edukasi ID)
+            bool useRose = headerSprite == panelBerry || name == "EducationPanel" || name == "GameOverPanel";
+            Sprite resolvedHeader = useRose ? LootopiaUIDesignSystem.HeaderRose : LootopiaUIDesignSystem.HeaderPink;
             var header = CreateSlicedPanel(win.transform, "HeaderBar",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(14f, -78f), new Vector2(-14f, -14f),
-                FallbackSprite(headerSprite, panelTeal));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(10f, -72f), new Vector2(-10f, -10f),
+                resolvedHeader);
 
             float titleLeft = 20f;
             if (titleIcon != null)
             {
                 CreateIcon(header.transform, "HeaderIcon", titleIcon,
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, -18f), new Vector2(52f, 18f));
-                titleLeft = 64f;
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, -17f), new Vector2(50f, 17f));
+                titleLeft = 62f;
             }
 
-            CreateTmpText(header.transform, "HeaderTitle", title, LootopiaTextStyle.Heading, 30f, headerTextColor, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(titleLeft, 0f), new Vector2(showCloseBtn ? -70f : -20f, 0f));
+            CreateTmpText(header.transform, "HeaderTitle", title, LootopiaTextStyle.Heading, 29f, LootopiaUIDesignSystem.InkLight, TextAlignmentOptions.MidlineLeft,
+                Vector2.zero, Vector2.one, new Vector2(titleLeft, 0f), new Vector2(showCloseBtn ? -160f : -20f, 0f));
+
+            // Decorative retro dark-navy window bar accent on right of header (from Ransel ID)
+            if (showCloseBtn && width >= 680f)
+            {
+                CreateSlicedPanel(header.transform, "HeaderAccentPill",
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-162f, -12f), new Vector2(-66f, 12f),
+                    LootopiaUIDesignSystem.NavyPill);
+            }
 
             if (showCloseBtn)
             {
@@ -1542,25 +1807,15 @@ namespace Lootopia
                 var crt = closeGo.AddComponent<RectTransform>();
                 crt.anchorMin = new Vector2(1f, 0.5f);
                 crt.anchorMax = new Vector2(1f, 0.5f);
-                crt.offsetMin = new Vector2(-56f, -22f);
-                crt.offsetMax = new Vector2(-12f, 22f);
+                crt.offsetMin = new Vector2(-54f, -21f);
+                crt.offsetMax = new Vector2(-12f, 21f);
                 var cImg = closeGo.AddComponent<Image>();
-                cImg.sprite = FallbackSprite(closeBtnSprite, panelBerry);
+                cImg.sprite = LootopiaUIDesignSystem.CloseSquare;
                 cImg.preserveAspect = true;
 
                 var btn = closeGo.AddComponent<Button>();
-                if (closeBtnHoverSprite != null)
-                {
-                    btn.transition = Selectable.Transition.SpriteSwap;
-                    var ss = btn.spriteState;
-                    ss.highlightedSprite = closeBtnHoverSprite;
-                    ss.pressedSprite = closeBtnHoverSprite;
-                    btn.spriteState = ss;
-                }
-                else
-                {
-                    ApplyButtonColorBlock(btn);
-                }
+                ApplyButtonColorBlock(btn);
+                MenuButtonPolish.Attach(btn);
                 UIButtonClickSfx.Attach(btn);
                 btn.onClick.AddListener(() =>
                 {
@@ -1573,48 +1828,110 @@ namespace Lootopia
         }
 
         // =========================================================================
-        // 3. ALL 10 GAMEPLAY UI PANELS (Pocket GUI Consistent)
+        // 3. ALL 10 GAMEPLAY UI PANELS (Ransel ID & Edukasi ID Retro Pastel System)
         // =========================================================================
 
         private void BuildInventoryPanel()
         {
-            inventoryPanel = CreatePocketWindow("InventoryPanel", "TAS MATERIAL", panelBlue, iconBag, InkLight, 900f, 596f);
+            inventoryPanel = CreatePocketWindow("InventoryPanel", "RANSEL", panelPink, iconBag, LootopiaUIDesignSystem.InkLight, 1020f, 610f);
             BindWindowTitle(inventoryPanel, "inv_title");
 
+            // Left Column: Selectable Item List (Pink = Selected, Gray = Unselected, Navy Border)
             var items = LootopiaCatalog.AllItems;
             for (int i = 0; i < items.Length; i++)
             {
-                float top = -94f - i * 100f;
-                var row = CreateSlicedPanel(inventoryPanel.transform, $"InvRow_{items[i]}",
-                    new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(24f, top - 88f), new Vector2(-24f, top),
-                    FallbackSprite(cardPeach, panelPeach));
-
-                // Square Item Slot Frame
-                var slot = CreateSlicedPanel(row.transform, "ItemSlot",
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(16f, -32f), new Vector2(80f, 32f),
-                    FallbackSprite(cardCream, panelCream));
-                CreateIcon(slot.transform, "Icon", GetItemSprite(items[i]),
-                    Vector2.zero, Vector2.one, new Vector2(10f, 10f), new Vector2(-10f, -10f));
-
-                invNameTexts[i] = CreateTmpText(row.transform, "NameDesc", "", LootopiaTextStyle.Body, 21f, InkDark, TextAlignmentOptions.MidlineLeft,
-                    Vector2.zero, Vector2.one, new Vector2(98f, 6f), new Vector2(-180f, -6f));
-
-                var qtyBadge = CreateSlicedPanel(row.transform, "QtyBadge",
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                    new Vector2(-176f, -34f), new Vector2(-14f, 34f),
-                    FallbackSprite(cardGold, panelGold));
-                invQtyTexts[i] = CreateTmpText(qtyBadge.transform, "Qty", "", LootopiaTextStyle.Subheading, 20f, InkDark, TextAlignmentOptions.Center,
-                    Vector2.zero, Vector2.one, new Vector2(8f, 6f), new Vector2(-8f, -6f));
-                invQtyTexts[i].lineSpacing = 0f;
+                int idx = i;
+                float top = -92f - i * 74f;
+                var rowBtn = CreatePocketButton(inventoryPanel.transform, $"InvItemBtn_{items[i]}", items[i].ToString(), 19f,
+                    i == 0 ? LootopiaUIDesignSystem.ListSelectedPink : LootopiaUIDesignSystem.ListNormalGray,
+                    i == 0 ? LootopiaUIDesignSystem.InkLight : LootopiaUIDesignSystem.InkDark,
+                    new Vector2(0f, 1f), new Vector2(0.375f, 1f),
+                    new Vector2(22f, top - 62f), new Vector2(-6f, top), () =>
+                    {
+                        selectedInvIndex = idx;
+                        RefreshAllUI();
+                    }, GetItemSprite(items[i]));
+                invListBtnImages[i] = rowBtn.GetComponent<Image>();
+                invListBtnTexts[i] = rowBtn.GetComponentInChildren<TextMeshProUGUI>();
+                if (invListBtnTexts[i] != null)
+                {
+                    invListBtnTexts[i].alignment = TextAlignmentOptions.MidlineLeft;
+                }
             }
 
+            // Bottom-Left Action Button: SELL EVERYTHING / JUAL SEMUA (Pink retro button matching Ransel ID)
+            invSellAllBtn = CreatePocketButton(inventoryPanel.transform, "InvSellAllBtn", "JUAL SEMUA", 20f,
+                LootopiaUIDesignSystem.ListSelectedPink, LootopiaUIDesignSystem.InkLight,
+                new Vector2(0f, 0f), new Vector2(0.375f, 0f),
+                new Vector2(22f, 22f), new Vector2(-6f, 78f), () =>
+                {
+                    if (gsm == null) return;
+                    int sold = gsm.SellAllMaterials(out float earned);
+                    if (sold == 0)
+                    {
+                        gsm.Sfx?.Play(SfxType.Error);
+                        gsm.UIState?.Notify(LootopiaLocalization.Get("merch_err_empty_bag"), true);
+                    }
+                    else
+                    {
+                        gsm.UIState?.Notify(LootopiaLocalization.Format("merch_thanks_everything", earned), false);
+                        RefreshAllUI();
+                    }
+                });
+            BindBtnLoc(invSellAllBtn, "merch_sell_everything");
+
+            // Dark Navy Vertical Divider between Left List and Right Detail Card
+            LootopiaUIDesignSystem.CreateVerticalDivider(inventoryPanel.transform, "InvDivider", 0.39f, 22f, -86f);
+
+            // Right Column: Pink-bordered Cream Detail Card (exact Ransel ID composition)
+            var detailCard = CreateSlicedPanel(inventoryPanel.transform, "DetailCard",
+                new Vector2(0.408f, 0f), new Vector2(1f, 1f),
+                new Vector2(0f, 84f), new Vector2(-22f, -86f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+
+            // Top-Left Square Item Portrait Frame (Navy outer + Pink inner border)
+            var portraitSlot = CreateSlicedPanel(detailCard.transform, "PortraitSlot",
+                new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(18f, -152f), new Vector2(152f, -18f),
+                LootopiaUIDesignSystem.PortraitSlot);
+            invDetailIcon = CreateIcon(portraitSlot.transform, "Icon", GetItemSprite(items[0]),
+                Vector2.zero, Vector2.one, new Vector2(16f, 16f), new Vector2(-16f, -16f));
+
+            // Top-Right 3 Stacked Pink-Outlined Info Rows (Name, Quantity, Sell Value)
+            var namePill = CreateSlicedPanel(detailCard.transform, "NamePill",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(166f, -58f), new Vector2(-18f, -18f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            invDetailNameText = CreateTmpText(namePill.transform, "Name", "", LootopiaTextStyle.Subheading, 21f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.MidlineLeft,
+                Vector2.zero, Vector2.one, new Vector2(14f, 0f), new Vector2(-12f, 0f));
+
+            var qtyPill = CreateSlicedPanel(detailCard.transform, "QtyPill",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(166f, -104f), new Vector2(-18f, -66f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            invDetailQtyText = CreateTmpText(qtyPill.transform, "Qty", "", LootopiaTextStyle.Body, 19f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.MidlineLeft,
+                Vector2.zero, Vector2.one, new Vector2(14f, 0f), new Vector2(-12f, 0f));
+
+            var valPill = CreateSlicedPanel(detailCard.transform, "ValuePill",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(166f, -152f), new Vector2(-18f, -112f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            invDetailValueText = CreateTmpText(valPill.transform, "Value", "", LootopiaTextStyle.Body, 18f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.MidlineLeft,
+                Vector2.zero, Vector2.one, new Vector2(14f, 0f), new Vector2(-12f, 0f));
+            invDetailValueText.enableAutoSizing = true;
+            invDetailValueText.fontSizeMin = 13f;
+            invDetailValueText.fontSizeMax = 18f;
+
+            // Spacious Cream Item Description Box below portrait
+            var descBox = CreateSlicedPanel(detailCard.transform, "DescBox",
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(18f, 18f), new Vector2(-18f, -168f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            invDetailDescText = CreateTmpText(descBox.transform, "Desc", "", LootopiaTextStyle.Body, 21f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.TopLeft,
+                Vector2.zero, Vector2.one, new Vector2(18f, 16f), new Vector2(-18f, -16f));
+
+            // Bottom-Right Summary Strip
             var footer = CreateSlicedPanel(inventoryPanel.transform, "SummaryFooter",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(24f, 22f), new Vector2(-24f, 76f),
-                FallbackSprite(cardCyan, panelCyan));
-            inventorySummaryText = CreateTmpText(footer.transform, "Summary", "", LootopiaTextStyle.Button, 19f, InkDark, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(16f, 4f), new Vector2(-16f, -4f));
+                new Vector2(0.408f, 0f), new Vector2(1f, 0f), new Vector2(0f, 22f), new Vector2(-22f, 74f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            inventorySummaryText = CreateTmpText(footer.transform, "Summary", "", LootopiaTextStyle.Button, 18f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f));
         }
 
         private void BuildMerchantPanel()
@@ -2030,7 +2347,7 @@ namespace Lootopia
 
             var holdBox = CreateSlicedPanel(walletPanel.transform, "HoldingsBox",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -356f), new Vector2(-24f, -218f),
-                FallbackSprite(cardCream, panelCream));
+                LootopiaUIDesignSystem.CardPinkFrame);
             walletHoldingsText = CreateTmpText(holdBox.transform, "HoldingsText", "", LootopiaTextStyle.Body, 19f, InkDark, TextAlignmentOptions.TopLeft,
                 Vector2.zero, Vector2.one, new Vector2(18f, 12f), new Vector2(-18f, -12f));
 
@@ -2039,7 +2356,7 @@ namespace Lootopia
 
             var histBox = CreateSlicedPanel(walletPanel.transform, "HistBox",
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(24f, 66f), new Vector2(-24f, -402f),
-                FallbackSprite(cardPeach, panelPeach));
+                LootopiaUIDesignSystem.CardPinkFrame);
             walletHistoryText = CreateTmpText(histBox.transform, "HistText", "", LootopiaTextStyle.Caption, 18f, InkDark, TextAlignmentOptions.TopLeft,
                 Vector2.zero, Vector2.one, new Vector2(18f, 12f), new Vector2(-18f, -12f));
 
@@ -2156,6 +2473,9 @@ namespace Lootopia
         private void ExecuteTrade(bool isBuy, float units)
         {
             if (gsm == null || gsm.Market == null) return;
+            if (Time.unscaledTime - lastTradeUnscaledTime < 0.18f) return;
+            lastTradeUnscaledTime = Time.unscaledTime;
+
             bool ok = isBuy
                 ? gsm.Market.BuyUnits(selectedCoin, units, out string msg)
                 : gsm.Market.SellUnits(selectedCoin, units, out msg);
@@ -2167,31 +2487,51 @@ namespace Lootopia
 
         private void BuildEducationPanel()
         {
-            educationPanel = CreatePocketWindow("EducationPanel", "PANDUAN LITERASI KRIPTO", panelGold, iconEdu, InkDark, 1020f, 610f);
+            educationPanel = CreatePocketWindow("EducationPanel", "EDUKASI", panelBerry, iconEdu, LootopiaUIDesignSystem.InkLight, 1040f, 620f);
             BindWindowTitle(educationPanel, "edu_title");
 
+            // Left Column: Vertical Chapter List (BAGIAN I..IV — Pink Selected / Gray Unselected, exact Edukasi ID layout)
             for (int i = 0; i < EduTitleKeys.Length; i++)
             {
                 int idx = i;
-                float x0 = 24f + i * 244f;
-                var btn = CreatePocketButton(educationPanel.transform, $"EduTab_{i}", $"Topik {i + 1}", 20f, panelPeach, InkDark,
-                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, -146f), new Vector2(x0 + 232f, -94f), () =>
+                float top = -92f - i * 68f;
+                var btn = CreatePocketButton(educationPanel.transform, $"EduTab_{i}", $"BAGIAN {i + 1}", 20f,
+                    i == 0 ? LootopiaUIDesignSystem.ListSelectedPink : LootopiaUIDesignSystem.ListNormalGray,
+                    i == 0 ? LootopiaUIDesignSystem.InkLight : LootopiaUIDesignSystem.InkDark,
+                    new Vector2(0f, 1f), new Vector2(0.335f, 1f),
+                    new Vector2(22f, top - 56f), new Vector2(-6f, top), () =>
                     {
                         selectedEduTopic = idx;
                         RefreshAllUI();
                     });
                 eduTabImages[i] = btn.GetComponent<Image>();
                 eduTabTexts[i] = btn.GetComponentInChildren<TextMeshProUGUI>();
+                if (eduTabTexts[i] != null) eduTabTexts[i].alignment = TextAlignmentOptions.MidlineLeft;
             }
 
-            eduTitleText = CreateTmpText(educationPanel.transform, "TopicTitle", "", LootopiaTextStyle.Heading, 27f, InkDark, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -206f), new Vector2(-28f, -158f));
+            // Dark Navy Vertical Divider Track (matching Edukasi ID)
+            LootopiaUIDesignSystem.CreateVerticalDivider(educationPanel.transform, "EduDivider", 0.35f, 22f, -86f);
 
-            var bodyBox = CreateSlicedPanel(educationPanel.transform, "BodyBox",
-                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(24f, 24f), new Vector2(-24f, -214f),
-                FallbackSprite(cardCream, panelCream));
-            eduBodyText = CreateTmpText(bodyBox.transform, "TopicBody", "", LootopiaTextStyle.Body, 22f, InkDark, TextAlignmentOptions.TopLeft,
-                Vector2.zero, Vector2.one, new Vector2(26f, 20f), new Vector2(-26f, -20f));
+            // Right Column: Pink-Framed Cream Reading Area with Top Header Pill ("DARI: DEV.")
+            var rightCard = CreateSlicedPanel(educationPanel.transform, "EduReadingCard",
+                new Vector2(0.368f, 0f), new Vector2(1f, 1f),
+                new Vector2(0f, 22f), new Vector2(-22f, -86f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+
+            var titlePill = CreateSlicedPanel(rightCard.transform, "TopicHeaderPill",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(16f, -62f), new Vector2(-16f, -14f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            eduTitleText = CreateTmpText(titlePill.transform, "TopicTitle", "DARI: DEV.", LootopiaTextStyle.Subheading, 21f, LootopiaUIDesignSystem.RoseHeader, TextAlignmentOptions.MidlineLeft,
+                Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f));
+            eduTitleText.enableAutoSizing = true;
+            eduTitleText.fontSizeMin = 14f;
+            eduTitleText.fontSizeMax = 21f;
+
+            var bodyBox = CreateSlicedPanel(rightCard.transform, "BodyBox",
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(16f, 16f), new Vector2(-16f, -74f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            eduBodyText = CreateTmpText(bodyBox.transform, "TopicBody", "", LootopiaTextStyle.Body, 21f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.TopLeft,
+                Vector2.zero, Vector2.one, new Vector2(20f, 18f), new Vector2(-20f, -18f));
         }
 
         private void BuildPausePanel()
@@ -2265,72 +2605,20 @@ namespace Lootopia
             BindLoc(langEnBtnText, "settings_lang_en");
 
             var audioCard = CreateSlicedPanel(settingsGeneralContainer.transform, "AudioCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -404f), new Vector2(-28f, -282f),
-                FallbackSprite(cardPeach, panelPeach));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -490f), new Vector2(-28f, -276f),
+                LootopiaUIDesignSystem.CardPinkFrame);
 
-            volumeLabel = CreateTmpText(audioCard.transform, "VolLabel", "Master Volume: 70%", LootopiaTextStyle.Subheading, 22f, InkDark, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(20f, -52f), new Vector2(-20f, -12f));
+            volumeSlider = BuildRetroAudioSlider(audioCard.transform, "MasterVol", "Master Volume: 75%", -10f,
+                gsm != null && gsm.Sfx != null ? gsm.Sfx.MasterVolume : 0.75f,
+                out volumeLabel, v => { gsm?.Sfx?.SetMasterVolume(v); RefreshAllUI(); });
 
-            var sliderGo = new GameObject("VolumeSlider");
-            sliderGo.transform.SetParent(audioCard.transform, false);
-            var srt = sliderGo.AddComponent<RectTransform>();
-            srt.anchorMin = new Vector2(0f, 0f);
-            srt.anchorMax = new Vector2(1f, 0f);
-            srt.offsetMin = new Vector2(22f, 22f);
-            srt.offsetMax = new Vector2(-22f, 54f);
-            var sBg = sliderGo.AddComponent<Image>();
-            sBg.sprite = FallbackSprite(panelNavy, panelSprite);
-            sBg.type = Image.Type.Sliced;
-            sBg.color = Color.white;
+            sfxVolumeSlider = BuildRetroAudioSlider(audioCard.transform, "SfxVol", "SFX Volume: 85%", -76f,
+                gsm != null && gsm.Sfx != null ? gsm.Sfx.SfxVolume : 0.85f,
+                out sfxVolumeLabel, v => { gsm?.Sfx?.SetSfxVolume(v); RefreshAllUI(); });
 
-            var fillArea = new GameObject("FillArea");
-            fillArea.transform.SetParent(sliderGo.transform, false);
-            var fart = fillArea.AddComponent<RectTransform>();
-            fart.anchorMin = Vector2.zero;
-            fart.anchorMax = Vector2.one;
-            fart.offsetMin = new Vector2(6f, 6f);
-            fart.offsetMax = new Vector2(-6f, -6f);
-
-            var fillGo = new GameObject("Fill");
-            fillGo.transform.SetParent(fillArea.transform, false);
-            var flrt = fillGo.AddComponent<RectTransform>();
-            flrt.anchorMin = Vector2.zero;
-            flrt.anchorMax = Vector2.one;
-            flrt.sizeDelta = Vector2.zero;
-            var flImg = fillGo.AddComponent<Image>();
-            flImg.sprite = FallbackSprite(panelMint, panelSprite);
-            flImg.type = Image.Type.Sliced;
-            flImg.color = Color.white;
-
-            var handleArea = new GameObject("HandleSlideArea");
-            handleArea.transform.SetParent(sliderGo.transform, false);
-            var hart = handleArea.AddComponent<RectTransform>();
-            hart.anchorMin = Vector2.zero;
-            hart.anchorMax = Vector2.one;
-            hart.offsetMin = new Vector2(14f, 0f);
-            hart.offsetMax = new Vector2(-14f, 0f);
-
-            var handleGo = new GameObject("Handle");
-            handleGo.transform.SetParent(handleArea.transform, false);
-            var hrt = handleGo.AddComponent<RectTransform>();
-            hrt.sizeDelta = new Vector2(30f, 42f);
-            var hImg = handleGo.AddComponent<Image>();
-            hImg.sprite = FallbackSprite(panelGold, panelCream);
-            hImg.type = Image.Type.Sliced;
-            hImg.color = Color.white;
-
-            volumeSlider = sliderGo.AddComponent<Slider>();
-            volumeSlider.minValue = 0f;
-            volumeSlider.maxValue = 1f;
-            volumeSlider.fillRect = flrt;
-            volumeSlider.handleRect = hrt;
-            volumeSlider.targetGraphic = hImg;
-            volumeSlider.value = gsm != null && gsm.Sfx != null ? gsm.Sfx.MasterVolume : 0.7f;
-            volumeSlider.onValueChanged.AddListener(v =>
-            {
-                gsm?.Sfx?.SetMasterVolume(v);
-                RefreshAllUI();
-            });
+            bgmVolumeSlider = BuildRetroAudioSlider(audioCard.transform, "BgmVol", "BGM Volume: 65%", -142f,
+                gsm != null && gsm.Sfx != null ? gsm.Sfx.BgmVolume : 0.65f,
+                out bgmVolumeLabel, v => { gsm?.Sfx?.SetBgmVolume(v); RefreshAllUI(); });
 
             var sfxBtn = CreatePocketButton(settingsGeneralContainer.transform, "SfxToggleBtn", "Efek Suara (SFX): AKTIF", 21f, panelMint, InkDark,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -488f), new Vector2(240f, -424f), () =>
@@ -2818,6 +3106,7 @@ namespace Lootopia
             var go = CreateSlicedPanel(parent, name, aMin, aMax, oMin, oMax, FallbackSprite(bgSprite, panelSprite));
             var btn = go.AddComponent<Button>();
             ApplyButtonColorBlock(btn);
+            MenuButtonPolish.Attach(btn);
             UIButtonClickSfx.Attach(btn);
             btn.onClick.AddListener(onClick);
 
@@ -2832,6 +3121,64 @@ namespace Lootopia
             CreateTmpText(go.transform, "Text", label, LootopiaTextStyle.Button, fontSize, textColor, TextAlignmentOptions.Center,
                 Vector2.zero, Vector2.one, new Vector2(leftPad, 3f), new Vector2(-10f, -3f));
             return btn;
+        }
+
+        private Slider BuildRetroAudioSlider(Transform parent, string name, string initialLabel, float topY, float initialVal, out TextMeshProUGUI labelOut, UnityEngine.Events.UnityAction<float> onChanged)
+        {
+            labelOut = CreateTmpText(parent, $"{name}Label", initialLabel, LootopiaTextStyle.Button, 18f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.MidlineLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, topY - 26f), new Vector2(-18f, topY));
+
+            var sliderGo = new GameObject($"{name}Slider");
+            sliderGo.transform.SetParent(parent, false);
+            var srt = sliderGo.AddComponent<RectTransform>();
+            srt.anchorMin = new Vector2(0f, 1f);
+            srt.anchorMax = new Vector2(1f, 1f);
+            srt.offsetMin = new Vector2(18f, topY - 56f);
+            srt.offsetMax = new Vector2(-18f, topY - 30f);
+            var sBg = sliderGo.AddComponent<Image>();
+            sBg.sprite = LootopiaUIDesignSystem.NavyPill;
+            sBg.type = Image.Type.Sliced;
+            sBg.color = Color.white;
+
+            var fillArea = new GameObject("FillArea");
+            fillArea.transform.SetParent(sliderGo.transform, false);
+            var fart = fillArea.AddComponent<RectTransform>();
+            fart.anchorMin = Vector2.zero; fart.anchorMax = Vector2.one;
+            fart.offsetMin = new Vector2(5f, 5f); fart.offsetMax = new Vector2(-5f, -5f);
+
+            var fillGo = new GameObject("Fill");
+            fillGo.transform.SetParent(fillArea.transform, false);
+            var flrt = fillGo.AddComponent<RectTransform>();
+            flrt.anchorMin = Vector2.zero; flrt.anchorMax = Vector2.one; flrt.sizeDelta = Vector2.zero;
+            var flImg = fillGo.AddComponent<Image>();
+            flImg.sprite = LootopiaUIDesignSystem.HeaderPink;
+            flImg.type = Image.Type.Sliced;
+            flImg.color = Color.white;
+
+            var handleArea = new GameObject("HandleSlideArea");
+            handleArea.transform.SetParent(sliderGo.transform, false);
+            var hart = handleArea.AddComponent<RectTransform>();
+            hart.anchorMin = Vector2.zero; hart.anchorMax = Vector2.one;
+            hart.offsetMin = new Vector2(12f, 0f); hart.offsetMax = new Vector2(-12f, 0f);
+
+            var handleGo = new GameObject("Handle");
+            handleGo.transform.SetParent(handleArea.transform, false);
+            var hrt = handleGo.AddComponent<RectTransform>();
+            hrt.sizeDelta = new Vector2(24f, 32f);
+            var hImg = handleGo.AddComponent<Image>();
+            hImg.sprite = LootopiaUIDesignSystem.WindowCream;
+            hImg.type = Image.Type.Sliced;
+            hImg.color = Color.white;
+
+            var sl = sliderGo.AddComponent<Slider>();
+            sl.minValue = 0f;
+            sl.maxValue = 1f;
+            sl.fillRect = flrt;
+            sl.handleRect = hrt;
+            sl.targetGraphic = hImg;
+            sl.value = initialVal;
+            sl.onValueChanged.AddListener(onChanged);
+            return sl;
         }
 
         private static void ApplyButtonColorBlock(Button btn)

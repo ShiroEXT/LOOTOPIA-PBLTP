@@ -178,6 +178,7 @@ namespace Lootopia
         private int qualityLevel;
         private bool isTransitioning;
         private bool settingsPadTabActive;
+        private LootopiaBackgroundBlur menuBlur;
         private InputAction menuBackAction;
         private InputAction menuPrevTabAction;
         private InputAction menuNextTabAction;
@@ -286,6 +287,7 @@ namespace Lootopia
             lb.ReloadFromDisk();
 
             RefreshLocalizedUI();
+            ApplyRetroDesignSystem();
             SelectMainMenuDefaultButton(playButton);
             if (leaderboardPanelRect != null)
             {
@@ -329,6 +331,11 @@ namespace Lootopia
 
         private void Update()
         {
+            if (menuBlur != null)
+            {
+                bool anyModal = IsSettingsOpen || IsCreditsOpen || IsExitConfirmOpen || IsNicknameOpen || IsResetLeaderboardOpen;
+                menuBlur.SetBlurActive(anyModal);
+            }
             if (isTransitioning) return;
             var im = LootopiaInputManager.Instance;
             if (im != null && im.IsRebinding) return;
@@ -978,6 +985,87 @@ namespace Lootopia
             if (exitConfirmOverlay != null) exitConfirmOverlay.SetActive(false);
             if (nicknameOverlay != null) nicknameOverlay.SetActive(false);
             if (resetLeaderboardOverlay != null) resetLeaderboardOverlay.SetActive(false);
+            if (menuBlur != null) menuBlur.SetBlurActive(false);
+        }
+
+        private void ApplyRetroDesignSystem()
+        {
+            // 1. Single shared Gaussian Blur backdrop placed directly behind Main Menu overlays
+            Transform parentCanvas = settingsOverlay != null ? settingsOverlay.transform.parent : transform;
+            if (parentCanvas != null && menuBlur == null)
+            {
+                var blurHost = new GameObject("MainMenuBlurBackdrop");
+                blurHost.transform.SetParent(parentCanvas, false);
+                var rt = blurHost.AddComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+
+                int minIdx = parentCanvas.childCount;
+                GameObject[] overlays = { settingsOverlay, creditsOverlay, exitConfirmOverlay, nicknameOverlay, resetLeaderboardOverlay };
+                for (int i = 0; i < overlays.Length; i++)
+                {
+                    if (overlays[i] != null) minIdx = Mathf.Min(minIdx, overlays[i].transform.GetSiblingIndex());
+                }
+                blurHost.transform.SetSiblingIndex(Mathf.Max(0, minIdx));
+                menuBlur = LootopiaBackgroundBlur.AttachToBackdrop(blurHost);
+                blurHost.SetActive(false);
+            }
+
+            // 2. Apply unified Ransel/Edukasi cream + dark navy border + pink header style to Main Menu modals
+            StyleMainMenuOverlay(settingsOverlay, false);
+            StyleMainMenuOverlay(creditsOverlay, false);
+            StyleMainMenuOverlay(nicknameOverlay, false);
+            StyleMainMenuOverlay(exitConfirmOverlay, true);
+            StyleMainMenuOverlay(resetLeaderboardOverlay, true);
+
+            // 3. Apply unified cream + navy shadow + pink header to Offline Leaderboard card
+            if (leaderboardPanelRect != null)
+            {
+                var lbImg = leaderboardPanelRect.GetComponent<Image>();
+                if (lbImg != null) { lbImg.sprite = LootopiaUIDesignSystem.WindowCream; lbImg.type = Image.Type.Sliced; lbImg.color = Color.white; }
+                LootopiaUIDesignSystem.AddWindowShadow(leaderboardPanelRect.gameObject);
+                var hdr = leaderboardPanelRect.Find("HeaderBar") ?? leaderboardPanelRect.Find("LeaderboardHeader");
+                if (hdr != null)
+                {
+                    var hImg = hdr.GetComponent<Image>();
+                    if (hImg != null) { hImg.sprite = LootopiaUIDesignSystem.HeaderPink; hImg.type = Image.Type.Sliced; hImg.color = Color.white; }
+                }
+            }
+        }
+
+        private static void StyleMainMenuOverlay(GameObject overlay, bool useRoseHeader)
+        {
+            if (overlay == null) return;
+            // Make per-overlay dimmer transparent so the single shared Gaussian Blur backdrop shows cleanly
+            var bgImg = overlay.GetComponent<Image>();
+            if (bgImg != null) bgImg.color = new Color(0f, 0f, 0f, 0f);
+
+            if (overlay.transform.childCount == 0) return;
+            var winTf = overlay.transform.GetChild(0);
+            var wImg = winTf.GetComponent<Image>();
+            if (wImg != null)
+            {
+                wImg.sprite = LootopiaUIDesignSystem.WindowCream;
+                wImg.type = Image.Type.Sliced;
+                wImg.color = Color.white;
+            }
+            LootopiaUIDesignSystem.AddWindowShadow(winTf.gameObject);
+
+            var hdr = winTf.Find("Header") ?? winTf.Find("HeaderBar");
+            if (hdr != null)
+            {
+                var hImg = hdr.GetComponent<Image>();
+                if (hImg != null)
+                {
+                    hImg.sprite = useRoseHeader ? LootopiaUIDesignSystem.HeaderRose : LootopiaUIDesignSystem.HeaderPink;
+                    hImg.type = Image.Type.Sliced;
+                    hImg.color = Color.white;
+                }
+                var hTmp = hdr.GetComponentInChildren<TextMeshProUGUI>();
+                if (hTmp != null) hTmp.color = LootopiaUIDesignSystem.InkLight;
+            }
         }
 
         private void OnPadVibrationClicked()

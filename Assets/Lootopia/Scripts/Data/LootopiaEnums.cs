@@ -68,6 +68,10 @@ namespace Lootopia
         public const int PowerStrikeDamageMultiplier = 3;
         public const float PowerStrikeCooldownSeconds = 8.0f;
 
+        public const float ParryActiveWindowSeconds = 0.25f;
+        public const float ParryCooldownSeconds = 2.0f;
+        public const int ParryReducedBossDamage = 2;
+
         public const float StartingLumen = 50f;
         public const int StartingLives = 3;
         public const float VictoryLumenTarget = 2000f;
@@ -82,9 +86,10 @@ namespace Lootopia
         public const float Zone1EndX = 56f;
         public const float Zone2EndX = 115f;
 
-        // Finite combat farming caps (prevents infinite Lumen farming)
+        // Finite combat farming caps & repeatable Boss Dragon 45s respawn timer
         public const int MaxRegularEnemyRespawns = 4; // max 5 total kills per regular monster instance
-        public const int MaxBossRespawns = 0;         // Boss Dragon never respawns per run
+        public const int MaxBossRespawns = -1;        // Boss Dragon respawns every 45s for repeatable farming
+        public const float BossRespawnDelaySeconds = 45.0f;
 
         // Economy Sinks (real gameplay value, reduces Wallet Lumen)
         public const int BaseBasicAttackDamage = 25;
@@ -97,9 +102,12 @@ namespace Lootopia
         public const int MaxHealthPotionsHeld = 5;
 
         public const float BossSealCostLumen = 150f;
-        public const float BossArenaMinX = 121f;
-        public const float BossArenaMaxX = 160f;
+        public const float MonsterArenaMaxX = 121.0f;
+        public const float BossArenaMinX = 123.0f;
+        public const float BossArenaExitX = 122.0f;
+        public const float BossArenaMaxX = 160.0f;
         public static readonly Vector3 DefaultBossSpawnPos = new Vector3(126.5f, -0.50f, 0f);
+        public static bool IsInBossArena(float x) => x >= BossArenaMinX;
 
         public const float CryptoTransactionFeeRate = 0.02f; // 2% fee on buy & sell
         public const float ManualMarketTickCooldownSeconds = 4.0f;
@@ -136,7 +144,7 @@ namespace Lootopia
                     ItemId.SlimeGel,
                     "Slime Gel",
                     "Gel bercahaya dari Slime kota. Material dasar bernilai stabil.",
-                    10f,
+                    5f,
                     new Color(0.24f, 0.85f, 0.64f, 1f),
                     "item_slime_gel")
             },
@@ -146,7 +154,7 @@ namespace Lootopia
                     ItemId.CursedEye,
                     "Cursed Eye",
                     "Mata terkutuk dari Damin, monster terbang bermata satu.",
-                    25f,
+                    12.5f,
                     new Color(0.72f, 0.46f, 0.95f, 1f),
                     "item_cursed_eye")
             },
@@ -156,7 +164,7 @@ namespace Lootopia
                     ItemId.RustyDagger,
                     "Rusty Dagger",
                     "Belati berkarat milik Goblin jalanan. Dicari para kolektor.",
-                    60f,
+                    30f,
                     new Color(0.86f, 0.56f, 0.34f, 1f),
                     "item_rusty_dagger")
             },

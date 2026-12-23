@@ -41,7 +41,8 @@ namespace Lootopia
             musicSource.loop = true;
             musicSource.spatialBlend = 0f;
             musicSource.priority = 180;
-            musicSource.volume = Mathf.Clamp01(bgmVolume);
+            ApplyBgmVolume(PlayerPrefs.GetFloat(SoundEffectsManager.PrefBgmVolumeKey, 0.65f));
+            SoundEffectsManager.OnBgmVolumeChanged += ApplyBgmVolume;
 
             if (bgmClip == null)
             {
@@ -70,8 +71,17 @@ namespace Lootopia
             }
         }
 
+        private void ApplyBgmVolume(float normalizedBgm)
+        {
+            if (musicSource != null)
+            {
+                musicSource.volume = Mathf.Clamp01(bgmVolume * Mathf.Clamp01(normalizedBgm));
+            }
+        }
+
         private void OnDestroy()
         {
+            SoundEffectsManager.OnBgmVolumeChanged -= ApplyBgmVolume;
             if (musicSource != null && musicSource.isPlaying)
             {
                 musicSource.Stop();

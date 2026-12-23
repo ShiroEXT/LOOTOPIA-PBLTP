@@ -18,6 +18,7 @@ namespace Lootopia
         [Header("Optional Light Jump")]
         [SerializeField] private bool allowJump = true;
         [SerializeField] private float jumpVelocity = 9.5f;
+        [SerializeField] private int maxJumps = 2;
         [SerializeField] private float gravityScale = 3f;
         [SerializeField] private float fallGravityMultiplier = 1.5f;
         [SerializeField] private float maxFallSpeed = 18f;
@@ -42,6 +43,16 @@ namespace Lootopia
         [SerializeField] private SpriteRenderer spriteRenderer;
 
         public bool IsGrounded { get; private set; }
+        public int MaxJumps => Mathf.Max(1, maxJumps);
+        public int JumpsRemaining => jumpsRemaining;
+        private int jumpsRemaining = 2;
+
+        public bool TriggerAutomatedJump()
+        {
+            if (!allowJump || skillMovementLocked || jumpsRemaining <= 0) return false;
+            jumpBufferCounter = jumpBuffer;
+            return true;
+        }
         public Vector2 Velocity => rb != null ? rb.linearVelocity : Vector2.zero;
         public bool FacingRight { get; private set; } = true;
         public Transform SpawnPoint => spawnPoint;
@@ -397,17 +408,33 @@ namespace Lootopia
             bool recentlyJumpedUp = rb.linearVelocity.y > 0.1f && timeSinceJump < 0.15f;
             IsGrounded = groundHit != null && !recentlyJumpedUp && !isDroppingThrough;
 
+            if (IsGrounded)
+            {
+                jumpsRemaining = MaxJumps;
+            }
+            else if (coyoteCounter <= 0f && jumpsRemaining >= MaxJumps)
+            {
+                // Walked off a ledge without jumping: leave strictly 1 air jump (Double Jump)
+                jumpsRemaining = Mathf.Max(0, MaxJumps - 1);
+            }
+
             coyoteCounter = IsGrounded ? coyoteTime : Mathf.Max(0f, coyoteCounter - dt);
             jumpBufferCounter = Mathf.Max(0f, jumpBufferCounter - dt);
 
-            if (allowJump && jumpBufferCounter > 0f && coyoteCounter > 0f)
+            if (allowJump && !skillMovementLocked && jumpBufferCounter > 0f && jumpsRemaining > 0)
             {
+                bool isGroundJump = coyoteCounter > 0f;
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpVelocity);
                 jumpBufferCounter = 0f;
                 coyoteCounter = 0f;
                 timeSinceJump = 0f;
                 IsGrounded = false;
-                GameStateManager.Instance?.Sfx?.Play(SfxType.Jump, 0.7f);
+                jumpsRemaining = isGroundJump ? Mathf.Max(0, MaxJumps - 1) : Mathf.Max(0, jumpsRemaining - 1);
+                if (!isGroundJump)
+                {
+                    VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.15f, new Color(0.88f, 0.95f, 1f, 0.9f), 8, 3.2f);
+                }
+                GameStateManager.Instance?.Sfx?.Play(SfxType.Jump, isGroundJump ? 0.72f : 0.65f, isGroundJump ? 1.0f : 1.15f);
             }
 
             float newVx = rb.linearVelocity.x;
