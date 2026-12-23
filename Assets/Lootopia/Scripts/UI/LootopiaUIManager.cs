@@ -1768,15 +1768,7 @@ namespace Lootopia
             }
 
             CreateTmpText(header.transform, "HeaderTitle", title, LootopiaTextStyle.Heading, 29f, LootopiaUIDesignSystem.InkLight, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(titleLeft, 0f), new Vector2(showCloseBtn ? -160f : -20f, 0f));
-
-            // Decorative retro dark-navy window bar accent on right of header (from Ransel ID)
-            if (showCloseBtn && width >= 680f)
-            {
-                CreateSlicedPanel(header.transform, "HeaderAccentPill",
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-162f, -12f), new Vector2(-66f, 12f),
-                    LootopiaUIDesignSystem.NavyPill);
-            }
+                Vector2.zero, Vector2.one, new Vector2(titleLeft, 0f), new Vector2(showCloseBtn ? -66f : -20f, 0f));
 
             if (showCloseBtn)
             {
