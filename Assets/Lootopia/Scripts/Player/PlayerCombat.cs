@@ -224,8 +224,7 @@ namespace Lootopia
 
             if (parryAction != null && parryAction.WasPressedThisFrame())
             {
-                bool consumedByMerchant = MerchantNPC.IsAnyPlayerInInteractRange || MerchantNPC.LastInteractConsumedFrame == Time.frameCount;
-                if (!consumedByMerchant && TryActivateParry())
+                if (TryActivateParry())
                 {
                     return;
                 }
@@ -249,20 +248,7 @@ namespace Lootopia
                 return;
             }
 
-            bool pressedKey = false;
-            if (attackAction != null && attackAction.WasPressedThisFrame())
-            {
-                // Context guard: when standing at Merchant NPC, gamepad X/Square triggers NPC interaction
-                // rather than swinging Julian's sword (RT/R2 or keyboard J/F/K remain available).
-                var ctrl = attackAction.activeControl;
-                bool isSharedGamepadInteract = ctrl != null && ctrl.device is Gamepad && ctrl.name != "rightTrigger";
-                bool consumedByNpc = isSharedGamepadInteract &&
-                                     (MerchantNPC.IsAnyPlayerInInteractRange || MerchantNPC.LastInteractConsumedFrame == Time.frameCount);
-                if (!consumedByNpc)
-                {
-                    pressedKey = true;
-                }
-            }
+            bool pressedKey = attackAction != null && attackAction.WasPressedThisFrame();
             bool pressedMouse = mouseAttackAction != null && mouseAttackAction.WasPressedThisFrame() && !IsPointerOverUI();
 
             if ((pressedKey || pressedMouse) && cooldownTimer <= 0f && !IsBasicAttackInProgress)

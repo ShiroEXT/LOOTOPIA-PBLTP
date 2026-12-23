@@ -870,12 +870,6 @@ namespace Lootopia.Editor
             var julianGo = CreateProp(worldRoot.transform, "Julian_MenuHero", julian0, 0.25f, RoadSurfaceY, "Characters", 5, 1.12f);
             var julianSr = julianGo != null ? julianGo.GetComponent<SpriteRenderer>() : null;
 
-            Sprite merch0 = LoadSprite($"{ArtDir}/Characters/npc_merchant_0.png");
-            Sprite merch1 = LoadSprite($"{ArtDir}/Characters/npc_merchant_1.png");
-            var merchGo = CreateProp(worldRoot.transform, "Merchant_MenuNPC", merch0, 3.25f, SidewalkSurfaceY, "Characters", 4, 1.0f);
-            var merchSr = merchGo != null ? merchGo.GetComponent<SpriteRenderer>() : null;
-            if (merchSr != null) merchSr.flipX = true;
-
             // Gentle floating pastel city ambient motes
             var moteList = new System.Collections.Generic.List<Transform>();
             Color[] moteColors = { new Color(0.98f, 0.84f, 0.54f, 0.72f), new Color(0.55f, 0.92f, 0.88f, 0.70f), new Color(1f, 0.72f, 0.82f, 0.68f) };
@@ -1349,49 +1343,6 @@ namespace Lootopia.Editor
                 primaryFont, panelMint, inkDark, new Vector2(0.72f, 0.17f), new Vector2(220f, 58f), null, 24f);
             resetLbOverlay.SetActive(false);
 
-            // --- MAIN MENU CONTROLLER PROMPT FOOTER (auto-shown only when controller is active) ---
-            var menuFooterGo = new GameObject("MainMenuPadFooter");
-            menuFooterGo.transform.SetParent(canvasGo.transform, false);
-            var mfRt = menuFooterGo.AddComponent<RectTransform>();
-            mfRt.anchorMin = new Vector2(0.5f, 0f);
-            mfRt.anchorMax = new Vector2(0.5f, 0f);
-            mfRt.offsetMin = new Vector2(-380f, 20f);
-            mfRt.offsetMax = new Vector2(380f, 60f);
-            var mfBg = menuFooterGo.AddComponent<Image>();
-            mfBg.sprite = panelNavy;
-            mfBg.type = Image.Type.Sliced;
-            mfBg.raycastTarget = false;
-
-            var mfConfirmGo = new GameObject("ConfirmPadIcon");
-            mfConfirmGo.transform.SetParent(menuFooterGo.transform, false);
-            var mfCrt = mfConfirmGo.AddComponent<RectTransform>();
-            mfCrt.anchorMin = new Vector2(0f, 0.5f); mfCrt.anchorMax = new Vector2(0f, 0.5f);
-            mfCrt.offsetMin = new Vector2(16f, -12f); mfCrt.offsetMax = new Vector2(40f, 12f);
-            var mfConfirmImg = mfConfirmGo.AddComponent<Image>();
-            mfConfirmImg.sprite = ControllerPromptIcons.GetButtonIcon("buttonSouth", InputDeviceFamily.Xbox);
-            mfConfirmImg.preserveAspect = true;
-            mfConfirmImg.raycastTarget = false;
-
-            var mfBackGo = new GameObject("BackPadIcon");
-            mfBackGo.transform.SetParent(menuFooterGo.transform, false);
-            var mfBrt = mfBackGo.AddComponent<RectTransform>();
-            mfBrt.anchorMin = new Vector2(1f, 0.5f); mfBrt.anchorMax = new Vector2(1f, 0.5f);
-            mfBrt.offsetMin = new Vector2(-40f, -12f); mfBrt.offsetMax = new Vector2(-16f, 12f);
-            var mfBackImg = mfBackGo.AddComponent<Image>();
-            mfBackImg.sprite = ControllerPromptIcons.GetButtonIcon("buttonEast", InputDeviceFamily.Xbox);
-            mfBackImg.preserveAspect = true;
-            mfBackImg.raycastTarget = false;
-
-            var mfTextTmp = CreateTmpTextObject(menuFooterGo.transform, "PadFooterText",
-                "D-Pad / L-Stick: Navigasi  •  [A] Pilih  •  [B] Kembali",
-                primaryFont, LootopiaTextStyle.Caption, 17f, inkLight, TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0.5f), new Vector2(650f, 32f));
-            mfTextTmp.textWrappingMode = TextWrappingModes.NoWrap;
-            mfTextTmp.enableAutoSizing = true;
-            mfTextTmp.fontSizeMin = 12f;
-            mfTextTmp.fontSizeMax = 17f;
-            menuFooterGo.SetActive(false);
-
             // --- SMOOTH SCENE FADE TRANSITION OVERLAY ---
             var fadeGo = new GameObject("ScreenFadeOverlay");
             fadeGo.transform.SetParent(canvasGo.transform, false);
@@ -1426,10 +1377,6 @@ namespace Lootopia.Editor
                 spJ.arraySize = 1;
                 spJ.GetArrayElementAtIndex(0).objectReferenceValue = julian0;
             }
-            soAmb.FindProperty("merchantRenderer").objectReferenceValue = merchSr;
-            var spM = soAmb.FindProperty("merchantIdleFrames"); spM.arraySize = 2;
-            spM.GetArrayElementAtIndex(0).objectReferenceValue = merch0;
-            spM.GetArrayElementAtIndex(1).objectReferenceValue = merch1;
             var spG = soAmb.FindProperty("lampGlows"); spG.arraySize = glowList.Count;
             for (int i = 0; i < glowList.Count; i++) spG.GetArrayElementAtIndex(i).objectReferenceValue = glowList[i];
             var spMt = soAmb.FindProperty("ambientMotes"); spMt.arraySize = moteList.Count;
@@ -1510,11 +1457,6 @@ namespace Lootopia.Editor
             }
             so.FindProperty("padResetButton").objectReferenceValue = padResetBtn;
             so.FindProperty("padResetText").objectReferenceValue = padResetBtn.GetComponentInChildren<TextMeshProUGUI>();
-
-            so.FindProperty("menuPadFooter").objectReferenceValue = menuFooterGo;
-            so.FindProperty("menuPadConfirmIcon").objectReferenceValue = mfConfirmImg;
-            so.FindProperty("menuPadBackIcon").objectReferenceValue = mfBackImg;
-            so.FindProperty("menuPadFooterText").objectReferenceValue = mfTextTmp;
 
             so.FindProperty("creditsOverlay").objectReferenceValue = credOverlay;
             so.FindProperty("creditsTitleText").objectReferenceValue = credTitleTmp;
@@ -1852,29 +1794,9 @@ namespace Lootopia.Editor
                 }
             }
 
-            // 4. Merchant NPC at MarketStall on sidewalk (interactable from the road below)
+            // 4. Remove any legacy MerchantNPC (Merchant system removed)
             var existingMerchant = GameObject.Find("MerchantNPC");
             if (existingMerchant != null) Object.DestroyImmediate(existingMerchant);
-            var merchGo = new GameObject("MerchantNPC");
-            merchGo.transform.position = new Vector3(34.8f, SidewalkSurfaceY, 0f);
-            merchGo.transform.localScale = Vector3.one;
-            var merchSr = merchGo.AddComponent<SpriteRenderer>();
-            var merch0 = LoadSprite($"{ArtDir}/Characters/npc_merchant_0.png");
-            var merch1 = LoadSprite($"{ArtDir}/Characters/npc_merchant_1.png");
-            merchSr.sprite = merch0;
-            merchSr.sortingLayerName = "Characters";
-            merchSr.sortingOrder = 1;
-            var merchCtrl = merchGo.AddComponent<MerchantNPC>();
-            var soMerch = new SerializedObject(merchCtrl);
-            soMerch.FindProperty("interactRange").floatValue = 3.2f;
-            var mFrames = soMerch.FindProperty("idleFrames");
-            mFrames.arraySize = 2;
-            mFrames.GetArrayElementAtIndex(0).objectReferenceValue = merch0;
-            mFrames.GetArrayElementAtIndex(1).objectReferenceValue = merch1;
-            soMerch.ApplyModifiedPropertiesWithoutUndo();
-
-            Directory.CreateDirectory("Assets/Lootopia/Prefabs");
-            PrefabUtility.SaveAsPrefabAssetAndConnect(merchGo, "Assets/Lootopia/Prefabs/MerchantNPC.prefab", InteractionMode.AutomatedAction);
 
             // 5. Enemies (All 4 monster types positioned on the exact same RoadSurfaceY = -0.50 ground plane as Julian!)
             var existingEnemies = GameObject.Find("Enemies");
@@ -1956,7 +1878,6 @@ namespace Lootopia.Editor
                 soUi.FindProperty("cursedEyeSprite").objectReferenceValue = LoadSprite($"{ArtDir}/Items/item_cursed_eye.png");
                 soUi.FindProperty("rustyDaggerSprite").objectReferenceValue = LoadSprite($"{ArtDir}/Items/item_rusty_dagger.png");
                 soUi.FindProperty("dragonBloodSprite").objectReferenceValue = LoadSprite($"{ArtDir}/Items/item_dragon_blood.png");
-                soUi.FindProperty("merchantPortrait").objectReferenceValue = LoadSprite($"{ArtDir}/Characters/npc_merchant_0.png");
 
                 soUi.FindProperty("panelCream").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_cream.png");
                 soUi.FindProperty("panelPeach").objectReferenceValue = LoadSprite($"{UiRefDir}/ui_panel_peach.png");
@@ -1995,33 +1916,9 @@ namespace Lootopia.Editor
                 soUi.FindProperty("iconSkillPowerStrike").objectReferenceValue = LoadSprite($"{ArtDir}/UI/icon_skill_power_strike.png");
                 soUi.ApplyModifiedPropertiesWithoutUndo();
 
-                // Style ControlsHint pill with Pocket GUI Navy frame + crisp TMP SDF text
+                // Remove legacy ControlsHint overlay if present
                 var hintObj = hud.transform.Find("ControlsHint");
-                if (hintObj != null)
-                {
-                    var hintImg = hintObj.GetComponent<Image>();
-                    if (hintImg != null)
-                    {
-                        hintImg.sprite = LoadSprite($"{UiRefDir}/ui_panel_navy.png");
-                        hintImg.type = Image.Type.Sliced;
-                        hintImg.color = Color.white;
-                    }
-                }
-
-                var hintTextTransform = hud.transform.Find("ControlsHint/Text");
-                if (hintTextTransform != null)
-                {
-                    var legacyText = hintTextTransform.GetComponent<Text>();
-                    if (legacyText != null) Object.DestroyImmediate(legacyText);
-                    var tmp = hintTextTransform.GetComponent<TextMeshProUGUI>();
-                    if (tmp == null) tmp = hintTextTransform.gameObject.AddComponent<TextMeshProUGUI>();
-                    var primaryFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(LootopiaTextOptimizer.PrimaryFontAssetPath);
-                    tmp.text = "A/D: Jalan   Left Shift: Dash   J/Klik: Serang   Q: Power Strike   R: Potion   E: Merchant   I/X/H: Menu";
-                    tmp.color = new Color32(255, 254, 230, 255);
-                    tmp.alignment = TextAlignmentOptions.Center;
-                    if (primaryFont != null) tmp.font = primaryFont;
-                    LootopiaTypography.ApplyStyle(tmp, LootopiaTextStyle.Caption, 21f);
-                }
+                if (hintObj != null) Object.DestroyImmediate(hintObj.gameObject);
             }
 
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
@@ -2140,6 +2037,7 @@ namespace Lootopia.Editor
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Attack", 110f, new Vector2(0.50f, 41f / 640f), 1024);
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Hurt", 110f, new Vector2(0.50f, 41f / 640f), 1024);
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Death", 110f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/DeathExplosion", 30f, new Vector2(0.50f, 137f / 384f), 512);
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Fireball", 180f, new Vector2(0.50f, 0.50f), 512);
 
             // 3. Configure Damin & Goblin .aseprite importers (Goblin PPU=10 -> 2x scale ~2.50u tall)
@@ -2166,7 +2064,8 @@ namespace Lootopia.Editor
             Sprite[] dragonAtk = LoadIndexedSprites($"{monRoot}/Dragon/Attack/dragon_attack_", 6);
             Sprite[] dragonFire = LoadIndexedSprites($"{monRoot}/Dragon/Fireball/dragon_fireball_", 10);
             Sprite[] dragonHurt = LoadIndexedSprites($"{monRoot}/Dragon/Hurt/dragon_hurt_", 4);
-            Sprite[] dragonDeath = LoadIndexedSprites($"{monRoot}/Dragon/Death/dragon_death_", 6);
+            Sprite[] dragonDeathExp = LoadIndexedSprites($"{monRoot}/Dragon/DeathExplosion/dragon_death_exp_", 14);
+            Sprite[] dragonDeath = dragonDeathExp.Length >= 14 ? dragonDeathExp : LoadIndexedSprites($"{monRoot}/Dragon/Death/dragon_death_", 6);
 
             Sprite[] daminIdle = LoadAsepriteSprites($"{monRoot}/Damin/damin_idle.aseprite");
             Sprite[] daminMove = LoadAsepriteSprites($"{monRoot}/Damin/damin_move.aseprite");

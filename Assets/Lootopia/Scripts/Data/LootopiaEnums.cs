@@ -38,15 +38,13 @@ namespace Lootopia
     {
         None = 0,
         Inventory = 1,
-        Merchant = 2,
         Wallet = 3,
         Exchange = 4,
         Education = 5,
         Pause = 6,
         Settings = 7,
         GameOver = 8,
-        Victory = 9,
-        Dialogue = 10
+        Victory = 9
     }
 
     /// <summary>
@@ -86,10 +84,13 @@ namespace Lootopia
         public const float Zone1EndX = 56f;
         public const float Zone2EndX = 115f;
 
-        // Finite combat farming caps & repeatable Boss Dragon 45s respawn timer
+        // Finite combat farming caps & repeatable Boss Dragon 45s respawn + Death Explosion
         public const int MaxRegularEnemyRespawns = 4; // max 5 total kills per regular monster instance
         public const int MaxBossRespawns = -1;        // Boss Dragon respawns every 45s for repeatable farming
         public const float BossRespawnDelaySeconds = 45.0f;
+        public const int BossDeathExplosionDamage = 7;
+        public const float BossDeathExplosionRadius = 5.8f;
+        public const int BossDeathExplosionImpactFrame = 7;
 
         // Economy Sinks (real gameplay value, reduces Wallet Lumen)
         public const int BaseBasicAttackDamage = 25;

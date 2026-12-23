@@ -53,6 +53,8 @@ namespace Lootopia
         private int healthPotions;
         private bool bossSealUnlocked;
         private bool bossRewardClaimed;
+        private bool dungeon1EventTriggered;
+        private bool dungeon2EventTriggered;
         private bool notifiedBossSealReady;
         private bool victoryTriggered;
         private bool runSubmittedToLeaderboard;
@@ -343,6 +345,8 @@ namespace Lootopia
             healthPotions = 0;
             bossSealUnlocked = false;
             bossRewardClaimed = false;
+            dungeon1EventTriggered = false;
+            dungeon2EventTriggered = false;
             notifiedBossSealReady = false;
             BossPhaseActive = false;
             IsTransitioningToBoss = false;
@@ -421,42 +425,48 @@ namespace Lootopia
                     Wallet?.AddLumen(reward, "BOSS REWARD", LootopiaLocalization.Get("tx_boss_clear_desc"));
                     UIState?.Notify(LootopiaLocalization.Format("notify_boss_cleared", reward));
                 }
-                Market?.NotifyGameplayEvent("ev_6_head", 0.07f, 0.16f, "ev_6_note");
+                Market?.NotifyGameplayEvent("ev_6_head", 0.07f, 0.16f, "ev_6_note", 0f, lstUnchanged: true);
             }
             else if (homeX >= LootopiaRules.Zone1EndX || type == EnemyType.Damin || type == EnemyType.Goblin)
             {
                 bool wasD2 = Dungeon2Cleared;
                 zone2Kills++;
-                if (!wasD2 && Dungeon2Cleared)
+                if (!wasD2 && Dungeon2Cleared && !dungeon2EventTriggered)
                 {
+                    dungeon2EventTriggered = true;
                     newlyClearedMilestone = true;
                     float reward = LootopiaRules.Dungeon2ClearRewardLumen;
                     dungeonRewardLumenEarned += reward;
                     Wallet?.AddLumen(reward, "DUNGEON REWARD", LootopiaLocalization.Get("tx_d2_clear_desc"));
                     UIState?.Notify(LootopiaLocalization.Format("notify_d2_cleared", reward));
-                    Market?.NotifyGameplayEvent("ev_1_head", 0.04f, 0.14f, "ev_1_note");
+                    Market?.NotifyGameplayEvent("ev_1_head", 0.04f, 0.18f, "ev_1_note", 0.003f, lstUnchanged: false);
                 }
-                else if (monstersDefeatedCount % 3 == 0)
+                else if (type == EnemyType.Damin)
                 {
-                    Market?.NotifyGameplayEvent(type == EnemyType.Damin ? "ev_damin_head" : "ev_hunt_head", 0.05f, 0.08f);
+                    Market?.NotifyGameplayEvent("ev_damin_head", 0.05f, 0.08f, "ev_damin_note", 0f, lstUnchanged: true);
+                }
+                else
+                {
+                    Market?.NotifyHuntEvent();
                 }
             }
             else
             {
                 bool wasD1 = Dungeon1Cleared;
                 zone1Kills++;
-                if (!wasD1 && Dungeon1Cleared)
+                if (!wasD1 && Dungeon1Cleared && !dungeon1EventTriggered)
                 {
+                    dungeon1EventTriggered = true;
                     newlyClearedMilestone = true;
                     float reward = LootopiaRules.Dungeon1ClearRewardLumen;
                     dungeonRewardLumenEarned += reward;
                     Wallet?.AddLumen(reward, "DUNGEON REWARD", LootopiaLocalization.Get("tx_d1_clear_desc"));
                     UIState?.Notify(LootopiaLocalization.Format("notify_d1_cleared", reward));
-                    Market?.NotifyGameplayEvent("ev_0_head", 0.09f, 0.03f, "ev_0_note");
+                    Market?.NotifyGameplayEvent("ev_0_head", 0.11f, 0.04f, "ev_0_note", 0.005f, lstUnchanged: false);
                 }
-                else if (monstersDefeatedCount % 3 == 0)
+                else
                 {
-                    Market?.NotifyGameplayEvent("ev_hunt_head", 0.06f, 0.02f);
+                    Market?.NotifyHuntEvent();
                 }
             }
 

@@ -222,12 +222,20 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 0ca222c14b16d6d47b6934a4a61a3eb7, type: 3}
   - {fileID: 21300000, guid: 0aa92e6287631724a83c0473e8099067, type: 3}
   deathFrames:
-  - {fileID: 21300000, guid: 75865cebc92476040bfec0c74d7e8ee8, type: 3}
-  - {fileID: 21300000, guid: 12533e6b7ecb37e45a391be1d010185f, type: 3}
-  - {fileID: 21300000, guid: c4ef03d6507f6484c884b4ee5620120e, type: 3}
-  - {fileID: 21300000, guid: 3dc8b5410ed648549b6ad08ca8b6082e, type: 3}
-  - {fileID: 21300000, guid: 81724d273759daa43b7c205dbe55538a, type: 3}
-  - {fileID: 21300000, guid: 20a185a891b1a92488b696c30a52a695, type: 3}
+  - {fileID: 21300000, guid: a5bbe3076c52959418180edfb0463ab5, type: 3}
+  - {fileID: 21300000, guid: 53bfbeeab0aa39a4ba73a62ef50735cb, type: 3}
+  - {fileID: 21300000, guid: 1e8eafdba3469f44aa7457917019f893, type: 3}
+  - {fileID: 21300000, guid: 92409bffdcaf12b4cb7207bcbdc6bc54, type: 3}
+  - {fileID: 21300000, guid: d46cd664a144cf54a9539d3dbc4bfdb1, type: 3}
+  - {fileID: 21300000, guid: 942e12868110e2c49b73450f7dab0014, type: 3}
+  - {fileID: 21300000, guid: 65adf3058f5b55a46b97ced49a7f82ef, type: 3}
+  - {fileID: 21300000, guid: 312ebd400d70e3e42902ea31de56136b, type: 3}
+  - {fileID: 21300000, guid: 76cb5fbb96155f8429a47ab91b78a884, type: 3}
+  - {fileID: 21300000, guid: 2f60ea2155d425b498394c1fb2e52df9, type: 3}
+  - {fileID: 21300000, guid: d5a7eeab301cf02418d91f734e6a6ea3, type: 3}
+  - {fileID: 21300000, guid: 8cdf1cfafcd14084ea28532a64e60832, type: 3}
+  - {fileID: 21300000, guid: c84198253558c624cb8e8288cac24133, type: 3}
+  - {fileID: 21300000, guid: f93db9f66c79ac1459984af1dcd936de, type: 3}
   projectileFrames:
   - {fileID: 21300000, guid: 64ac5d4b4ce49774c879cbd0fba7a9c6, type: 3}
   - {fileID: 21300000, guid: 11210afc49b450642ba1198509345840, type: 3}
@@ -246,3 +254,7 @@ MonoBehaviour:
   hurtFps: 12
   deathFps: 11
   dropSprite: {fileID: 21300000, guid: 8d28e0226edb4eb47aa1808a3e2c118d, type: 3}
+  bossDeathExplosionDamage: 7
+  bossDeathExplosionRadius: 5.8
+  bossDeathExplosionCenterOffsetY: 1.85
+  bossDeathExplosionImpactFrame: 7

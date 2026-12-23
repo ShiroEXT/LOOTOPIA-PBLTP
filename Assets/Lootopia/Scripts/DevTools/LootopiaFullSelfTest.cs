@@ -22,14 +22,13 @@ namespace Lootopia
             var player = FindFirstObjectByType<PlayerController2D>();
             var combat = FindFirstObjectByType<PlayerCombat>();
             var health = FindFirstObjectByType<PlayerHealth>();
-            var merchant = FindFirstObjectByType<MerchantNPC>();
             var camFollow = FindFirstObjectByType<CameraFollow2D>();
             var ui = FindFirstObjectByType<LootopiaUIManager>();
             var enemies = FindObjectsByType<EnemyController2D>(FindObjectsSortMode.None);
 
             // 1. Core Systems Present
-            bool t1 = gsm != null && player != null && combat != null && health != null && merchant != null && camFollow != null && ui != null;
-            Record("CoreSystemsReady", t1, $"gsm={gsm != null}, player={player != null}, combat={combat != null}, merchant={merchant != null}, cam={camFollow != null}, ui={ui != null}");
+            bool t1 = gsm != null && player != null && combat != null && health != null && camFollow != null && ui != null;
+            Record("CoreSystemsReady", t1, $"gsm={gsm != null}, player={player != null}, combat={combat != null}, cam={camFollow != null}, ui={ui != null}");
 
             // 2. Continuous Ground & Zero Floating Platforms / Vertical Obstacles
             bool noPlatObj = GameObject.Find("Platforms") == null;
@@ -72,12 +71,10 @@ namespace Lootopia
             bool t3 = dxRight > 2.5f && facedRight && dxLeft < -1.0f && facedLeft && player.IsGrounded && Mathf.Abs(yAfterMove - (-0.5f)) < 0.2f;
             Record("HorizontalMovementLeftRight", t3, $"dxR={dxRight:F2}, dxL={dxLeft:F2}, grounded={player.IsGrounded}, y={yAfterMove:F2} (start {yStart:F2})");
 
-            // 4. All Characters (Julian & 4 Enemy Types on Road Plane -0.50; Merchant at Sidewalk Stall +1.00)
+            // 4. All Characters (Julian & 4 Enemy Types on Road Plane -0.50)
             bool hasSlime = false, hasDamin = false, hasGoblin = false, hasDragon = false;
-            bool allGroundedPlane = Mathf.Abs(player.transform.position.y - (-0.5f)) < 0.25f &&
-                                    Mathf.Abs(merchant.transform.position.y - 1.0f) < 0.25f;
-            bool allCharLayer = player.GetComponent<SpriteRenderer>().sortingLayerName == "Characters" &&
-                                merchant.GetComponent<SpriteRenderer>().sortingLayerName == "Characters";
+            bool allGroundedPlane = Mathf.Abs(player.transform.position.y - (-0.5f)) < 0.25f;
+            bool allCharLayer = player.GetComponent<SpriteRenderer>().sortingLayerName == "Characters";
             EnemyController2D targetSlime = null;
             foreach (var e in enemies)
             {
@@ -158,7 +155,6 @@ namespace Lootopia
             // 9. Integrated UI Panels, Input Block & Chart
             gsm.UIState.OpenPanel(UIPanelType.Inventory);
             bool blockInv = gsm.UIState.IsGameplayInputBlocked;
-            gsm.UIState.OpenPanel(UIPanelType.Merchant);
             gsm.UIState.OpenPanel(UIPanelType.Wallet);
             gsm.UIState.OpenPanel(UIPanelType.Exchange);
             yield return null;
