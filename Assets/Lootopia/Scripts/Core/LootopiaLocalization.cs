@@ -389,7 +389,18 @@ namespace Lootopia
             { "nick_err_short", ("Nickname minimal 3 karakter.", "Nickname must be at least 3 characters.") },
             { "nick_err_long", ("Nickname maksimal 16 karakter.", "Nickname must be at most 16 characters.") },
             { "nick_err_chars", ("Gunakan huruf, angka, spasi, '_' atau '-'.", "Use only letters, numbers, spaces, '_' or '-'.") },
-            { "credits_body_real", ("<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Pengembang:</b> Tim PBLTP Lootopia\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>Audio UI:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visual:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nTerima kasih telah bermain Lootopia!", "<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Developer:</b> PBLTP Lootopia Team\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>UI Audio:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visuals:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nThank you for playing Lootopia!") }
+            { "credits_body_real", ("<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Pengembang:</b> Tim PBLTP Lootopia\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>Audio UI:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visual:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nTerima kasih telah bermain Lootopia!", "<b>LOOTOPIA</b>\n2D Urban Action Platformer & Crypto Literacy Game\n\n<b>Developer:</b> PBLTP Lootopia Team\n<b>Engine:</b> Unity 6 (URP 2D) & TextMeshPro SDF\n<b>UI Audio:</b> Assets/Audio/SFX/SFX UI.wav\n<b>Visuals:</b> Lootopia Pixel Art City & Pocket GUI Assets\n\nThank you for playing Lootopia!") },
+
+            // Boss Arena Gate & Boss Arena Key
+            { "boss_gate_title", ("GERBANG ARENA BOSS", "BOSS ARENA GATE") },
+            { "boss_gate_item_name", ("Kunci Arena Boss (Boss Arena Key)", "Boss Arena Key") },
+            { "boss_gate_desc", ("Beli kunci ini satu kali untuk membuka akses permanen ke Arena Boss Naga. Kunci hanya digunakan untuk membuka gerbang arena.", "Purchase this key once to permanently unlock the Dragon Boss Arena. The key is consumed solely to open the arena gate.") },
+            { "boss_gate_price", ("Harga: <b>{0:0} LMN</b>   |   Saldo Anda: <b>{1:0.00} LMN</b>", "Price: <b>{0:0} LMN</b>   |   Your Balance: <b>{1:0.00} LMN</b>") },
+            { "boss_gate_buy_btn", ("Beli & Buka ({0:0} LMN)", "Buy & Unlock ({0:0} LMN)") },
+            { "boss_gate_cancel_btn", ("Batal", "Cancel") },
+            { "boss_gate_unlocked", ("Gerbang Arena Boss terbuka permanen! Masuk ke arena untuk menghadapi Boss Naga.", "Boss Arena Gate permanently unlocked! Enter the arena to face the Dragon Boss.") },
+            { "boss_gate_locked_hint", ("Gerbang terkunci! Tekan [E] untuk membeli Boss Arena Key ({0:0} LMN).", "Gate locked! Press [E] to buy the Boss Arena Key ({0:0} LMN).") },
+            { "boss_gate_prompt", ("[E] Kunci Arena Boss ({0:0} LMN)", "[E] Boss Arena Key ({0:0} LMN)") }
         };
     }
 }

@@ -128,15 +128,17 @@ namespace Lootopia
         private GameObject settingsPanel;
         private GameObject gameOverPanel;
         private GameObject victoryPanel;
+        private GameObject bossGatePanel;
+        private TextMeshProUGUI bossGatePriceText;
+        private Button bossGateBuyBtn;
+        private TextMeshProUGUI bossGateBuyBtnText;
 
-        // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar) & Respawn Countdown Pill
+        // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar — shown only during active Boss fight)
         private GameObject bossHudBar;
         private Image bossHudFill;
         private TextMeshProUGUI bossHudNameText;
         private TextMeshProUGUI bossHudHpText;
         private float bossHudDisplayedRatio = 1f;
-        private GameObject bossRespawnPill;
-        private TextMeshProUGUI bossRespawnText;
 
         // Dynamic TMP text & button references (4 monster drop items — Ransel ID 2-column layout)
         private int selectedInvIndex;
@@ -745,6 +747,7 @@ namespace Lootopia
             if (settingsPanel != null) settingsPanel.SetActive(active == UIPanelType.Settings);
             if (gameOverPanel != null) gameOverPanel.SetActive(active == UIPanelType.GameOver);
             if (victoryPanel != null) victoryPanel.SetActive(active == UIPanelType.Victory);
+            if (bossGatePanel != null) bossGatePanel.SetActive(active == UIPanelType.BossGate);
 
             if (active == UIPanelType.Victory)
             {
@@ -828,6 +831,7 @@ namespace Lootopia
                 case UIPanelType.Settings: return settingsPanel;
                 case UIPanelType.GameOver: return gameOverPanel;
                 case UIPanelType.Victory: return victoryPanel;
+                case UIPanelType.BossGate: return bossGatePanel;
                 default: return null;
             }
         }
@@ -859,6 +863,11 @@ namespace Lootopia
                     break;
                 case UIPanelType.Victory:
                     preferred = container.transform.Find("VictoryMenuBtn")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.BossGate:
+                    preferred = bossGateBuyBtn != null && bossGateBuyBtn.IsInteractable()
+                        ? (Selectable)bossGateBuyBtn
+                        : container.transform.Find("BossGateCancelBtn")?.GetComponent<Selectable>();
                     break;
             }
 
@@ -917,6 +926,15 @@ namespace Lootopia
             if (newsText != null)
             {
                 newsText.text = LootopiaLocalization.Format("hud_news_prefix", gsm.Market.LastEvent.Headline);
+            }
+            if (bossGatePriceText != null && gsm.Wallet != null)
+            {
+                float keyCost = LootopiaRules.BossSealCostLumen;
+                bossGatePriceText.text = LootopiaLocalization.Format("boss_gate_price", keyCost, gsm.Wallet.LumenBalance);
+                if (bossGateBuyBtnText != null)
+                {
+                    bossGateBuyBtnText.text = LootopiaLocalization.Format("boss_gate_buy_btn", keyCost);
+                }
             }
             if (dungeonProgressText != null)
             {
@@ -1176,6 +1194,7 @@ namespace Lootopia
             BuildSettingsPanel();
             BuildGameOverPanel();
             BuildVictoryPanel();
+            BuildBossGatePanel();
             BuildModalControllerFooter();
             BuildBossTransitionOverlays();
         }
@@ -1346,19 +1365,6 @@ namespace Lootopia
                 new Vector2(0.65f, 1f), new Vector2(1f, 1f), new Vector2(0f, -24f), new Vector2(-14f, -4f));
             bossHudBar.SetActive(false);
 
-            // Compact Boss Respawn Countdown Pill (shown only during 45s Dragon Boss respawn window)
-            bossRespawnPill = CreateSlicedPanel(hudRoot.transform, "BossRespawnPill",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-210f, -152f), new Vector2(210f, -116f),
-                LootopiaUIDesignSystem.WindowCream);
-            LootopiaUIDesignSystem.AddWindowShadow(bossRespawnPill);
-            bossRespawnText = CreateTmpText(bossRespawnPill.transform, "RespawnText", "", LootopiaTextStyle.Button, 15.5f, LootopiaUIDesignSystem.RoseHeader, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(12f, 2f), new Vector2(-12f, -2f));
-            bossRespawnText.textWrappingMode = TextWrappingModes.NoWrap;
-            bossRespawnText.enableAutoSizing = true;
-            bossRespawnText.fontSizeMin = 12f;
-            bossRespawnText.fontSizeMax = 15.5f;
-            bossRespawnPill.SetActive(false);
-
             // --- FLOATING TOAST NOTIFICATION BANNER ---
             var toastPanel = CreateSlicedPanel(transform, "ToastBanner",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-430f, -168f), new Vector2(430f, -118f),
@@ -1382,38 +1388,23 @@ namespace Lootopia
         private void UpdateBossHudBar()
         {
             if (bossHudBar == null) return;
-            bool inBossArena = gsm != null && gsm.IsPlayerInBossArena;
+            bool inBossArena = gsm != null && gsm.IsPlayerInBossArena && gsm.CurrentBossState == BossState.Active;
             EnemyController2D activeBoss = null;
-            float soonestRespawn = float.MaxValue;
-            var enemies = FindObjectsByType<EnemyController2D>(FindObjectsSortMode.None);
-            for (int i = 0; i < enemies.Length; i++)
+            if (inBossArena)
             {
-                var e = enemies[i];
-                if (e == null || !e.IsBoss) continue;
-                if (!e.IsDead && e.BossHealthBarVisible && activeBoss == null)
+                var enemies = FindObjectsByType<EnemyController2D>(FindObjectsSortMode.None);
+                for (int i = 0; i < enemies.Length; i++)
                 {
-                    activeBoss = e;
-                }
-                if (e.IsRespawning && e.RespawnCountdownRemaining > 0f && e.RespawnCountdownRemaining < soonestRespawn)
-                {
-                    soonestRespawn = e.RespawnCountdownRemaining;
+                    var e = enemies[i];
+                    if (e != null && e.IsBoss && !e.IsDead && e.BossHealthBarVisible)
+                    {
+                        activeBoss = e;
+                        break;
+                    }
                 }
             }
 
-            if (bossRespawnPill != null)
-            {
-                bool showCountdown = activeBoss == null && soonestRespawn < float.MaxValue;
-                if (bossRespawnPill.activeSelf != showCountdown) bossRespawnPill.SetActive(showCountdown);
-                if (showCountdown && bossRespawnText != null)
-                {
-                    int sec = Mathf.CeilToInt(soonestRespawn);
-                    bossRespawnText.text = LootopiaLocalization.CurrentLanguage == GameLanguage.Indonesian
-                        ? $"Boss Naga respawn dalam {sec} dtk"
-                        : $"Dragon Boss respawns in {sec}s";
-                }
-            }
-
-            // Strictly hide Dragon Boss Health Bar whenever Julian is outside Boss Arena (Monster Arena)
+            // Strictly hide Dragon Boss Health Bar whenever Julian is outside Boss Arena or Boss is not Active
             if (!inBossArena || activeBoss == null)
             {
                 if (bossHudBar.activeSelf) bossHudBar.SetActive(false);
@@ -2046,6 +2037,64 @@ namespace Lootopia
                     Time.timeScale = 1f;
                     SceneManager.LoadScene(LootopiaScenes.MainMenu);
                 }, iconExit), "menu_main_menu");
+        }
+
+        private void BuildBossGatePanel()
+        {
+            bossGatePanel = CreatePocketWindow("BossGatePanel", "BOSS ARENA GATE", panelPink, iconCoin, LootopiaUIDesignSystem.InkLight, 680f, 390f);
+            BindWindowTitle(bossGatePanel, "boss_gate_title");
+
+            var itemCard = CreateSlicedPanel(bossGatePanel.transform, "KeyItemCard",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(26f, -214f), new Vector2(-26f, -92f),
+                LootopiaUIDesignSystem.CardPinkFrame);
+            var itemName = CreateTmpText(itemCard.transform, "ItemName", "Boss Arena Key", LootopiaTextStyle.Heading, 23f, InkDark, TextAlignmentOptions.MidlineLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(20f, -44f), new Vector2(-20f, -10f));
+            BindLoc(itemName, "boss_gate_item_name");
+
+            var itemDesc = CreateTmpText(itemCard.transform, "ItemDesc", "", LootopiaTextStyle.Body, 17.5f, InkMuted, TextAlignmentOptions.TopLeft,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(20f, 12f), new Vector2(-20f, -48f));
+            itemDesc.textWrappingMode = TextWrappingModes.Normal;
+            itemDesc.enableAutoSizing = true;
+            itemDesc.fontSizeMin = 13f;
+            itemDesc.fontSizeMax = 17.5f;
+            BindLoc(itemDesc, "boss_gate_desc");
+
+            var priceBar = CreateSlicedPanel(bossGatePanel.transform, "PriceBar",
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(26f, -276f), new Vector2(-26f, -226f),
+                FallbackSprite(cardGold, panelGold));
+            bossGatePriceText = CreateTmpText(priceBar.transform, "PriceText", "", LootopiaTextStyle.Subheading, 19f, InkDark, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(16f, 4f), new Vector2(-16f, -4f));
+            bossGatePriceText.textWrappingMode = TextWrappingModes.NoWrap;
+            bossGatePriceText.enableAutoSizing = true;
+            bossGatePriceText.fontSizeMin = 13f;
+            bossGatePriceText.fontSizeMax = 19f;
+
+            bossGateBuyBtn = CreatePocketButton(bossGatePanel.transform, "BossGateBuyBtn", "Buy & Unlock (150 LMN)", 19f,
+                panelMint, InkDark,
+                new Vector2(0f, 0f), new Vector2(0.56f, 0f), new Vector2(26f, 26f), new Vector2(-8f, 84f), () =>
+                {
+                    if (gsm == null) return;
+                    if (gsm.TryBuyBossArenaKey(out _))
+                    {
+                        gsm.UIState?.CloseAll();
+                    }
+                    else
+                    {
+                        gsm.Sfx?.Play(SfxType.Error);
+                    }
+                    RefreshAllUI();
+                }, iconCoin);
+            bossGateBuyBtnText = bossGateBuyBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+            var cancelBtn = CreatePocketButton(bossGatePanel.transform, "BossGateCancelBtn", "Cancel", 19f,
+                panelGrey, InkDark,
+                new Vector2(0.56f, 0f), new Vector2(1f, 0f), new Vector2(8f, 26f), new Vector2(-26f, 84f), () =>
+                {
+                    gsm?.UIState?.CloseAll();
+                });
+            BindBtnLoc(cancelBtn, "boss_gate_cancel_btn");
+
+            bossGatePanel.SetActive(false);
         }
 
         private void BuildSettingsPanel()

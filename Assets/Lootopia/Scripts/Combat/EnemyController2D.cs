@@ -142,16 +142,79 @@ namespace Lootopia
             if (IsBoss)
             {
                 BuildBossTelegraphVisual();
-                // Restore previous working behavior: Boss is active & can detect/chase/attack by default.
-                // It is only put dormant temporarily during an active Boss Phase transition fade/intro.
-                isDormant = GameStateManager.Instance != null && GameStateManager.Instance.IsTransitioningToBoss;
-                isIntroPlaying = false;
-                BossHealthBarVisible = !isDormant;
+                var gsm = GameStateManager.Instance;
+                BossState state = gsm != null ? gsm.CurrentBossState : BossState.Locked;
+                bool inArena = gsm != null && gsm.IsPlayerInBossArena;
+                ApplyPersistedBossState(state, inArena);
                 specialAttackTimer = 0.9f;
             }
             BuildHealthBar();
             UpdateHealthBar();
+            if (IsBoss && (IsDead || isDormant) && hpBarRoot != null)
+            {
+                hpBarRoot.gameObject.SetActive(false);
+            }
             SetFacingDirection(patrolDir);
+        }
+
+        public void ApplyPersistedBossState(BossState state, bool playerInBossArena)
+        {
+            if (!IsBoss) return;
+            if (state == BossState.Defeated)
+            {
+                IsDead = true;
+                isDormant = true;
+                isIntroPlaying = false;
+                IsRespawning = false;
+                RespawnCountdownRemaining = 0f;
+                BossHealthBarVisible = false;
+                if (sr != null) sr.enabled = false;
+                if (enemyCol != null) enemyCol.enabled = false;
+                if (rb != null) { rb.linearVelocity = Vector2.zero; rb.simulated = false; }
+                if (hpBarRoot != null) hpBarRoot.gameObject.SetActive(false);
+                HideBossTelegraph();
+                return;
+            }
+
+            if (state == BossState.Active && playerInBossArena)
+            {
+                ActivateOneTimeBoss();
+                return;
+            }
+
+            // Locked, Unlocked (not yet entered), or Active while player is outside arena: stay hidden until arena entry
+            IsDead = false;
+            isDormant = true;
+            isIntroPlaying = false;
+            IsRespawning = false;
+            RespawnCountdownRemaining = 0f;
+            BossHealthBarVisible = false;
+            if (sr != null) sr.enabled = false;
+            if (enemyCol != null) enemyCol.enabled = false;
+            if (rb != null) { rb.linearVelocity = Vector2.zero; rb.simulated = false; }
+            if (hpBarRoot != null) hpBarRoot.gameObject.SetActive(false);
+            HideBossTelegraph();
+        }
+
+        public void ActivateOneTimeBoss()
+        {
+            if (!IsBoss) return;
+            var gsm = GameStateManager.Instance;
+            if (IsDead || (gsm != null && gsm.BossPermanentlyDefeated)) return;
+
+            IsDead = false;
+            isDormant = false;
+            isIntroPlaying = false;
+            IsRespawning = false;
+            RespawnCountdownRemaining = 0f;
+            BossHealthBarVisible = true;
+            CurrentHp = MaxHp;
+            if (sr != null) { sr.enabled = true; sr.color = Color.white; }
+            if (enemyCol != null) enemyCol.enabled = true;
+            if (rb != null) { rb.simulated = true; rb.linearVelocity = Vector2.zero; }
+            if (hpBarRoot != null) hpBarRoot.gameObject.SetActive(true);
+            UpdateHealthBar();
+            gsm?.Sfx?.Play(SfxType.BossRoar, 0.9f, 0.78f);
         }
 
         private void SetFacingDirection(float dirX)
@@ -478,9 +541,11 @@ namespace Lootopia
             var itemInfo = LootopiaCatalog.GetItem(dropItem);
             VfxFactory.SpawnBurst(transform.position + Vector3.up * 0.5f, itemInfo.Tint, 14, 5f);
 
-            if (!hasDropped)
+            bool canDrop = !hasDropped && (!IsBoss || GameStateManager.Instance == null || !GameStateManager.Instance.DragonBloodAwarded);
+            if (canDrop)
             {
                 hasDropped = true;
+                if (IsBoss) GameStateManager.Instance?.MarkDragonBloodAwarded();
                 SpawnDrop();
             }
 
@@ -500,16 +565,16 @@ namespace Lootopia
 
             if (IsBoss)
             {
-                // Start 45s respawn countdown immediately upon Boss death so total cycle is strictly 45.0s
-                IsRespawning = true;
-                RespawnCountdownRemaining = LootopiaRules.BossRespawnDelaySeconds;
+                // One-time Dragon Boss encounter: play full death animation + Death Explosion, then stay permanently defeated (NO respawn)
+                IsRespawning = false;
+                RespawnCountdownRemaining = 0f;
+                BossHealthBarVisible = false;
                 IsDeathExplosionActive = true;
 
                 if (sr != null && deathFrames != null && deathFrames.Length > 0)
                 {
                     int impactFrame = Mathf.Clamp(bossDeathExplosionImpactFrame, 0, deathFrames.Length - 1);
 
-                    // Show ground blast warning telegraph during dying windup frames (0..impactFrame-1)
                     if (bossTelegraphZone != null && bossTelegraphSr != null)
                     {
                         bossTelegraphZone.SetActive(true);
@@ -534,9 +599,7 @@ namespace Lootopia
                             bool menuBlocked = GameStateManager.Instance != null && GameStateManager.Instance.UIState != null && GameStateManager.Instance.UIState.IsGameplayInputBlocked;
                             if (!menuBlocked)
                             {
-                                float dt = Time.deltaTime;
-                                elapsed += dt;
-                                RespawnCountdownRemaining = Mathf.Max(0f, RespawnCountdownRemaining - dt);
+                                elapsed += Time.deltaTime;
                                 if (i < impactFrame && bossTelegraphSr != null)
                                 {
                                     float pulse = 0.45f + Mathf.Abs(Mathf.Sin(Time.time * 22f)) * 0.50f;
@@ -558,21 +621,8 @@ namespace Lootopia
                 }
 
                 IsDeathExplosionActive = false;
-
-                // Wait out remaining 45s countdown (guaranteed explosion finished before Boss can respawn)
-                while (RespawnCountdownRemaining > 0f)
-                {
-                    if (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked)
-                    {
-                        RespawnCountdownRemaining = Mathf.Max(0f, RespawnCountdownRemaining - Time.deltaTime);
-                    }
-                    yield return null;
-                }
-
                 IsRespawning = false;
                 RespawnCountdownRemaining = 0f;
-                respawnsUsed++;
-                RespawnBossCleanly();
                 deathRespawnRoutine = null;
                 yield break;
             }

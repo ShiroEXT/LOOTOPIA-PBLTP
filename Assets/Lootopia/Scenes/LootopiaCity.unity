@@ -1848,6 +1848,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 219810694}
+  - component: {fileID: 219810695}
   m_Layer: 0
   m_Name: BossArenaGateMarker
   m_TagString: Untagged
@@ -1872,6 +1873,19 @@ Transform:
   - {fileID: 2115667717}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &219810695
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 219810693}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 78b8de6eb5aa9ed4fa1efaa61f3a86a6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Lootopia.BossArenaGate
+  interactRange: 3.2
 --- !u!1 &231467422
 GameObject:
   m_ObjectHideFlags: 0
@@ -10596,68 +10610,6 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
---- !u!1001 &1223773097
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 1298168837}
-    m_Modifications:
-    - target: {fileID: 1883072153610158192, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_Name
-      value: Dragon_EastGate
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 148
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: -0.5
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
---- !u!4 &1223773098 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 3534991900001829798, guid: 8e53e52fa8e20ea42aa363d238b881fc, type: 3}
-  m_PrefabInstance: {fileID: 1223773097}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1235815911
 GameObject:
   m_ObjectHideFlags: 0
@@ -11419,7 +11371,6 @@ Transform:
   - {fileID: 2013419910}
   - {fileID: 570118347}
   - {fileID: 1604327035}
-  - {fileID: 1223773098}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1303604186
@@ -27510,7 +27461,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4287944447
   m_fontColor: {r: 1, g: 0.8392157, b: 0.5803922, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -27523,7 +27474,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2

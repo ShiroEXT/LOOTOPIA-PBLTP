@@ -224,7 +224,8 @@ namespace Lootopia
 
             if (parryAction != null && parryAction.WasPressedThisFrame())
             {
-                if (TryActivateParry())
+                bool consumedByGate = BossArenaGate.IsPlayerAtLockedGate || BossArenaGate.LastGateInteractFrame == Time.frameCount;
+                if (!consumedByGate && TryActivateParry())
                 {
                     return;
                 }

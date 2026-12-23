@@ -51,7 +51,19 @@ namespace Lootopia
         private float totalLumenSpent;
         private int weaponTier;
         private int healthPotions;
+        private const string PrefBossArenaUnlocked = "Lootopia_BossArenaUnlocked";
+        private const string PrefBossSpawned = "Lootopia_BossSpawned";
+        private const string PrefBossFightActive = "Lootopia_BossFightActive";
+        private const string PrefBossDefeated = "Lootopia_BossDefeated";
+        private const string PrefDragonBloodAwarded = "Lootopia_DragonBloodAwarded";
+        private const string PrefBossEv6Triggered = "Lootopia_BossEv6Triggered";
+
         private bool bossSealUnlocked;
+        private bool bossHasSpawned;
+        private bool bossFightActive;
+        private bool bossPermanentlyDefeated;
+        private bool dragonBloodAwarded;
+        private bool bossEv6Triggered;
         private bool bossRewardClaimed;
         private bool dungeon1EventTriggered;
         private bool dungeon2EventTriggered;
@@ -142,6 +154,8 @@ namespace Lootopia
 
             Wallet.OnBalanceChanged += HandleWalletBalanceChanged;
 
+            LoadBossPersistence();
+
             Sfx = GetComponent<SoundEffectsManager>();
             if (Sfx == null)
             {
@@ -175,25 +189,140 @@ namespace Lootopia
             }
         }
 
+        public BossState CurrentBossState
+        {
+            get
+            {
+                if (bossPermanentlyDefeated) return BossState.Defeated;
+                if (!bossSealUnlocked) return BossState.Locked;
+                if (bossFightActive || bossHasSpawned) return BossState.Active;
+                return BossState.Unlocked;
+            }
+        }
+
+        public bool BossArenaUnlocked => bossSealUnlocked;
+        public bool BossHasSpawned => bossHasSpawned;
+        public bool BossFightActive => bossFightActive;
+        public bool BossPermanentlyDefeated => bossPermanentlyDefeated;
+        public bool DragonBloodAwarded => dragonBloodAwarded;
+        public bool BossEv6Triggered => bossEv6Triggered;
+
+        public void LoadBossPersistence()
+        {
+            bossSealUnlocked = PlayerPrefs.GetInt(PrefBossArenaUnlocked, 0) == 1;
+            bossHasSpawned = PlayerPrefs.GetInt(PrefBossSpawned, 0) == 1;
+            bossFightActive = PlayerPrefs.GetInt(PrefBossFightActive, 0) == 1;
+            bossPermanentlyDefeated = PlayerPrefs.GetInt(PrefBossDefeated, 0) == 1;
+            dragonBloodAwarded = PlayerPrefs.GetInt(PrefDragonBloodAwarded, 0) == 1;
+            bossEv6Triggered = PlayerPrefs.GetInt(PrefBossEv6Triggered, 0) == 1;
+            if (bossPermanentlyDefeated)
+            {
+                bossFightActive = false;
+                bossRewardClaimed = true;
+                if (bossKills < LootopiaRules.FinalBossKillsRequired)
+                    bossKills = LootopiaRules.FinalBossKillsRequired;
+            }
+        }
+
+        public void SaveBossPersistence()
+        {
+            PlayerPrefs.SetInt(PrefBossArenaUnlocked, bossSealUnlocked ? 1 : 0);
+            PlayerPrefs.SetInt(PrefBossSpawned, bossHasSpawned ? 1 : 0);
+            PlayerPrefs.SetInt(PrefBossFightActive, bossFightActive ? 1 : 0);
+            PlayerPrefs.SetInt(PrefBossDefeated, bossPermanentlyDefeated ? 1 : 0);
+            PlayerPrefs.SetInt(PrefDragonBloodAwarded, dragonBloodAwarded ? 1 : 0);
+            PlayerPrefs.SetInt(PrefBossEv6Triggered, bossEv6Triggered ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public void ResetBossPersistence()
+        {
+            bossSealUnlocked = false;
+            bossHasSpawned = false;
+            bossFightActive = false;
+            bossPermanentlyDefeated = false;
+            dragonBloodAwarded = false;
+            bossEv6Triggered = false;
+            bossRewardClaimed = false;
+            BossPhaseActive = false;
+            SaveBossPersistence();
+            SyncBossEntitiesToState();
+            OnProgressionChanged?.Invoke();
+        }
+
+        public void MarkDragonBloodAwarded()
+        {
+            if (dragonBloodAwarded) return;
+            dragonBloodAwarded = true;
+            SaveBossPersistence();
+        }
+
+        public void SyncBossEntitiesToState()
+        {
+            var enemies = FindObjectsByType<EnemyController2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                if (enemies[i] != null && enemies[i].IsBoss)
+                {
+                    enemies[i].ApplyPersistedBossState(CurrentBossState, IsPlayerInBossArena);
+                }
+            }
+        }
+
         public void UpdatePlayerArenaZone()
         {
             if (cachedPlayer == null) cachedPlayer = FindFirstObjectByType<PlayerController2D>();
             if (cachedPlayer == null) return;
             float px = cachedPlayer.transform.position.x;
-            bool nextInBoss = IsPlayerInBossArena
+
+            // Hard safety guard: never allow entry into Boss Arena without Boss Arena Key
+            if (!bossSealUnlocked && px >= LootopiaRules.BossArenaMinX - 0.5f)
+            {
+                Vector3 clamped = new Vector3(LootopiaRules.BossArenaMinX - 1.3f, cachedPlayer.transform.position.y, cachedPlayer.transform.position.z);
+                cachedPlayer.TeleportTo(clamped, false);
+                px = clamped.x;
+            }
+
+            bool nextInBoss = bossSealUnlocked && (IsPlayerInBossArena
                 ? px >= LootopiaRules.BossArenaExitX
-                : px >= LootopiaRules.BossArenaMinX;
+                : px >= LootopiaRules.BossArenaMinX);
 
             if (nextInBoss == IsPlayerInBossArena) return;
             IsPlayerInBossArena = nextInBoss;
 
-            if (!IsPlayerInBossArena)
+            if (IsPlayerInBossArena)
+            {
+                if (bossSealUnlocked && !bossPermanentlyDefeated)
+                {
+                    bossHasSpawned = true;
+                    bossFightActive = true;
+                    BossPhaseActive = true;
+                    SaveBossPersistence();
+                    ActivateOneTimeBossEncounter();
+                }
+            }
+            else
             {
                 // Safely cancel any active Parry/QTE when Julian exits Boss Arena into Monster Arena
                 if (cachedPlayerCombat == null) cachedPlayerCombat = cachedPlayer.GetComponent<PlayerCombat>();
                 cachedPlayerCombat?.CancelParryOnly();
             }
             OnBossArenaStateChanged?.Invoke(IsPlayerInBossArena);
+            OnProgressionChanged?.Invoke();
+        }
+
+        private void ActivateOneTimeBossEncounter()
+        {
+            if (bossPermanentlyDefeated) return;
+            var enemies = FindObjectsByType<EnemyController2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                if (enemies[i] != null && enemies[i].IsBoss)
+                {
+                    enemies[i].ActivateOneTimeBoss();
+                    break;
+                }
+            }
         }
 
         private void SetGameState(GameState next)
@@ -210,26 +339,13 @@ namespace Lootopia
 
         public bool EvaluateVictoryCondition(bool notifyIfBlocked = false)
         {
-            // Victory ONLY triggers while Playing when ALL conditions are met:
-            // 1) Realized Lumen in Wallet >= 2,000 LMN (unsold crypto excluded)
-            // 2) Dungeon 1 & Dungeon 2 cleared
-            // 3) Final Boss (Dragon) defeated
+            // Victory ONLY requires Player Wallet >= 2,000 LMN (no Final Key, Boss defeat, or Dragon Blood required).
             if (CurrentState != GameState.Playing || victoryTriggered) return false;
             bool hasEnoughLumen = Wallet != null && Wallet.LumenBalance + 0.0001f >= VictoryLumenTarget;
             if (!hasEnoughLumen) return false;
 
-            if (AllDungeonsCleared)
-            {
-                TriggerVictory();
-                return true;
-            }
-
-            if (notifyIfBlocked && !warnedMissingVictoryObjectives)
-            {
-                warnedMissingVictoryObjectives = true;
-                UIState?.Notify(LootopiaLocalization.Format("victory_need_dungeon", CompletedMilestonesCount, TotalMilestonesCount), false);
-            }
-            return false;
+            TriggerVictory();
+            return true;
         }
 
         private void TriggerVictory()
@@ -343,13 +459,12 @@ namespace Lootopia
             totalLumenSpent = 0f;
             weaponTier = 0;
             healthPotions = 0;
-            bossSealUnlocked = false;
-            bossRewardClaimed = false;
             dungeon1EventTriggered = false;
             dungeon2EventTriggered = false;
             notifiedBossSealReady = false;
             BossPhaseActive = false;
             IsTransitioningToBoss = false;
+            LoadBossPersistence();
             marketTimer = 0f;
             lastSellUnscaledTime = -10f;
             lastSinkUnscaledTime = -10f;
@@ -414,9 +529,14 @@ namespace Lootopia
 
             if (type == EnemyType.Dragon)
             {
-                bool wasCleared = FinalBossDefeated;
-                bossKills++;
-                if (!wasCleared && !bossRewardClaimed && FinalBossDefeated)
+                // One-time Dragon Boss: permanently mark Defeated and trigger ev_6 strictly once
+                if (bossPermanentlyDefeated) return;
+                bossPermanentlyDefeated = true;
+                bossFightActive = false;
+                BossPhaseActive = false;
+                bossKills = Mathf.Max(bossKills + 1, LootopiaRules.FinalBossKillsRequired);
+
+                if (!bossRewardClaimed)
                 {
                     bossRewardClaimed = true;
                     newlyClearedMilestone = true;
@@ -425,7 +545,12 @@ namespace Lootopia
                     Wallet?.AddLumen(reward, "BOSS REWARD", LootopiaLocalization.Get("tx_boss_clear_desc"));
                     UIState?.Notify(LootopiaLocalization.Format("notify_boss_cleared", reward));
                 }
-                Market?.NotifyGameplayEvent("ev_6_head", 0.07f, 0.16f, "ev_6_note", 0f, lstUnchanged: true);
+                if (!bossEv6Triggered)
+                {
+                    bossEv6Triggered = true;
+                    Market?.NotifyGameplayEvent("ev_6_head", 0.07f, 0.16f, "ev_6_note", 0f, lstUnchanged: true);
+                }
+                SaveBossPersistence();
             }
             else if (homeX >= LootopiaRules.Zone1EndX || type == EnemyType.Damin || type == EnemyType.Goblin)
             {
@@ -602,6 +727,11 @@ namespace Lootopia
             return true;
         }
 
+        public bool TryBuyBossArenaKey(out string message)
+        {
+            return TryBuyBossSeal(out message);
+        }
+
         public bool TryBuyBossSeal(out string message)
         {
             message = "";
@@ -622,17 +752,19 @@ namespace Lootopia
             }
 
             float cost = LootopiaRules.BossSealCostLumen;
-            if (!Wallet.SpendLumen(cost, "DUNGEON UNLOCK", "Boss Arena Seal"))
+            if (!Wallet.SpendLumen(cost, "BOSS ARENA KEY", "Boss Arena Key"))
             {
                 message = LootopiaLocalization.Format("tx_insufficient_bal", cost);
+                UIState?.Notify(message, true);
                 return false;
             }
 
             lastSinkUnscaledTime = Time.unscaledTime;
             totalLumenSpent += cost;
             bossSealUnlocked = true;
+            SaveBossPersistence();
             Sfx?.Play(SfxType.CryptoTrade, 1f);
-            message = LootopiaLocalization.Get(Dungeon1Cleared && Dungeon2Cleared ? "sink_seal_ready_now" : "sink_seal_bought");
+            message = LootopiaLocalization.Get("boss_gate_unlocked");
             UIState?.Notify(message);
             OnProgressionChanged?.Invoke();
             return true;
