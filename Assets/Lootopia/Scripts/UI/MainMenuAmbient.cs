@@ -18,8 +18,6 @@ namespace Lootopia
         [Header("Character Idle Animations")]
         [SerializeField] private SpriteRenderer julianRenderer;
         [SerializeField] private Sprite[] julianIdleFrames;
-        [SerializeField] private SpriteRenderer merchantRenderer;
-        [SerializeField] private Sprite[] merchantIdleFrames;
         [SerializeField] private float idleFrameRate = 2.6f;
 
         [Header("Streetlamp Soft Glows")]
@@ -83,17 +81,12 @@ namespace Lootopia
                 }
             }
 
-            // 2. Idle 2-frame animations for Julian & Merchant NPC
+            // 2. Idle 2-frame animation for Julian
             int frame = Mathf.FloorToInt(animTime * idleFrameRate);
             if (julianRenderer != null && julianIdleFrames != null && julianIdleFrames.Length > 0)
             {
                 Sprite s = julianIdleFrames[frame % julianIdleFrames.Length];
                 if (s != null) julianRenderer.sprite = s;
-            }
-            if (merchantRenderer != null && merchantIdleFrames != null && merchantIdleFrames.Length > 0)
-            {
-                Sprite s = merchantIdleFrames[(frame + 1) % merchantIdleFrames.Length];
-                if (s != null) merchantRenderer.sprite = s;
             }
 
             // 3. Soft warm streetlamp glow breathing

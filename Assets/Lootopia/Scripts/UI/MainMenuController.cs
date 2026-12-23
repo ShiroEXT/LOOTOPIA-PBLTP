@@ -605,18 +605,7 @@ namespace Lootopia
 
             if (menuPadFooter != null)
             {
-                menuPadFooter.SetActive(usingPad);
-                if (usingPad)
-                {
-                    if (menuPadConfirmIcon != null) menuPadConfirmIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonSouth", fam);
-                    if (menuPadBackIcon != null) menuPadBackIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonEast", fam);
-                    if (menuPadFooterText != null)
-                    {
-                        string aLbl = ControllerPromptIcons.GetButtonLabel("buttonSouth", fam);
-                        string bLbl = ControllerPromptIcons.GetButtonLabel("buttonEast", fam);
-                        menuPadFooterText.text = LootopiaLocalization.Format("menu_pad_footer", aLbl, bLbl);
-                    }
-                }
+                menuPadFooter.SetActive(false);
             }
 
             if (im == null) return;

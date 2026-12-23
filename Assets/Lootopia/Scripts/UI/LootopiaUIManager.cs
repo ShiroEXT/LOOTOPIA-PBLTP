@@ -20,7 +20,6 @@ namespace Lootopia
         [SerializeField] private Sprite cursedEyeSprite;
         [SerializeField] private Sprite rustyDaggerSprite;
         [SerializeField] private Sprite dragonBloodSprite;
-        [SerializeField] private Sprite merchantPortrait;
 
         [Header("Pocket GUI 9-Slice Panels & Buttons")]
         [SerializeField] private Sprite panelCream;
@@ -114,8 +113,6 @@ namespace Lootopia
         private Image parryCooldownOverlay;
         private TextMeshProUGUI parryCountdownText;
         private TextMeshProUGUI parryStatusText;
-        private TextMeshProUGUI parryKeyBadgeText;
-        private Image parryKeyPadIcon;
 
         private static Sprite s_whiteUiSprite;
 
@@ -124,8 +121,6 @@ namespace Lootopia
         private CanvasGroup modalBackdropGroup;
         private LootopiaBackgroundBlur backgroundBlur;
         private GameObject inventoryPanel;
-        private GameObject merchantPanel;
-        private GameObject dialoguePanel;
         private GameObject walletPanel;
         private GameObject exchangePanel;
         private GameObject educationPanel;
@@ -157,36 +152,6 @@ namespace Lootopia
         private readonly TextMeshProUGUI[] invNameTexts = new TextMeshProUGUI[4];
         private readonly TextMeshProUGUI[] invQtyTexts = new TextMeshProUGUI[4];
         private float lastTradeUnscaledTime = -10f;
-        private TextMeshProUGUI merchantBalanceText;
-        private TextMeshProUGUI merchantGreetingText;
-        private readonly TextMeshProUGUI[] merchQtyTexts = new TextMeshProUGUI[4];
-        private readonly TextMeshProUGUI[] merchSelectQtyTexts = new TextMeshProUGUI[4];
-        private readonly TextMeshProUGUI[] merchPreviewTexts = new TextMeshProUGUI[4];
-        private readonly Button[] merchMinusBtns = new Button[4];
-        private readonly Button[] merchPlusBtns = new Button[4];
-        private readonly Button[] merchSell1Btns = new Button[4];
-        private readonly Button[] merchSellAllBtns = new Button[4];
-        private readonly int[] merchSelectedCounts = { 1, 1, 1, 1 };
-        private Button merchSellEverythingBtn;
-        private Button merchTabSellBtn;
-        private Button merchTabShopBtn;
-        private GameObject merchSellContainer;
-        private GameObject merchShopContainer;
-        private bool merchShopTabActive;
-        private TextMeshProUGUI sinkWeaponTitleText;
-        private TextMeshProUGUI sinkWeaponDescText;
-        private Button sinkWeaponBuyBtn;
-        private TextMeshProUGUI sinkPotionTitleText;
-        private TextMeshProUGUI sinkPotionDescText;
-        private Button sinkPotionBuyBtn;
-        private Button sinkPotionUseBtn;
-        private TextMeshProUGUI sinkSealTitleText;
-        private TextMeshProUGUI sinkSealDescText;
-        private Button sinkSealActionBtn;
-
-        // NPC Dialogue state
-        private TextMeshProUGUI dialogueBodyText;
-        private int dialogueTipIndex;
 
         // Wallet KPI texts
         private TextMeshProUGUI walletLumenKpi;
@@ -229,7 +194,6 @@ namespace Lootopia
         private Image langEnBtnImage;
         private TextMeshProUGUI langIdBtnText;
         private TextMeshProUGUI langEnBtnText;
-        private TextMeshProUGUI controlsHintText;
         private readonly List<(TextMeshProUGUI tmp, string key)> localizedLabels = new List<(TextMeshProUGUI, string)>();
 
         // GameOver & Victory summary texts & animation state
@@ -250,12 +214,10 @@ namespace Lootopia
         private InputAction padNextTabKey;
         private InputAction padSubPrevKey;
         private InputAction padSubNextKey;
-        private ControlsHint controlsHintComp;
         private TextMeshProUGUI hudInvBtnText;
         private TextMeshProUGUI hudExchBtnText;
         private TextMeshProUGUI hudEduBtnText;
         private TextMeshProUGUI hudPauseBtnText;
-        private TextMeshProUGUI dlgCloseBtnText;
         private GameObject modalPadFooter;
         private TextMeshProUGUI modalPadFooterText;
         private Image modalPadConfirmIcon;
@@ -283,7 +245,6 @@ namespace Lootopia
         private static readonly UIPanelType[] HubPanels =
         {
             UIPanelType.Inventory,
-            UIPanelType.Merchant,
             UIPanelType.Wallet,
             UIPanelType.Exchange,
             UIPanelType.Education
@@ -298,7 +259,6 @@ namespace Lootopia
 
         private static readonly string[] EduTitleKeys = { "edu_t0", "edu_t1", "edu_t2", "edu_t3" };
         private static readonly string[] EduBodyKeys = { "edu_b0", "edu_b1", "edu_b2", "edu_b3" };
-        private static readonly string[] MerchantTipKeys = { "dlg_tip_0", "dlg_tip_1", "dlg_tip_2" };
 
         private void OnEnable()
         {
@@ -363,10 +323,8 @@ namespace Lootopia
             playerHealth = FindFirstObjectByType<PlayerHealth>();
             playerController = FindFirstObjectByType<PlayerController2D>();
             playerCombat = FindFirstObjectByType<PlayerCombat>();
-            var hintRoot = transform.Find("ControlsHint");
-            if (hintRoot != null) controlsHintComp = hintRoot.GetComponent<ControlsHint>();
-            var hintTf = transform.Find("ControlsHint/Text");
-            if (hintTf != null) controlsHintText = hintTf.GetComponent<TextMeshProUGUI>();
+            var staleHint = transform.Find("ControlsHint");
+            if (staleHint != null) Destroy(staleHint.gameObject);
 
             BuildUI();
             BindEvents();
@@ -407,7 +365,6 @@ namespace Lootopia
 
         private void HandleActiveDeviceChanged(InputDeviceFamily _)
         {
-            controlsHintComp?.ShowBriefly();
             RefreshAllUI();
             if (gsm != null && gsm.UIState != null && gsm.UIState.ActivePanel != UIPanelType.None)
             {
@@ -563,10 +520,6 @@ namespace Lootopia
 
         private void HandleLanguageChanged(GameLanguage _)
         {
-            if (merchantGreetingText != null)
-            {
-                merchantGreetingText.text = LootopiaLocalization.Get("merch_greeting_default");
-            }
             RefreshAllUI();
         }
 
@@ -785,8 +738,6 @@ namespace Lootopia
                 modalBackdrop.SetActive(any);
             }
             if (inventoryPanel != null) inventoryPanel.SetActive(active == UIPanelType.Inventory);
-            if (merchantPanel != null) merchantPanel.SetActive(active == UIPanelType.Merchant);
-            if (dialoguePanel != null) dialoguePanel.SetActive(active == UIPanelType.Dialogue);
             if (walletPanel != null) walletPanel.SetActive(active == UIPanelType.Wallet);
             if (exchangePanel != null) exchangePanel.SetActive(active == UIPanelType.Exchange);
             if (educationPanel != null) educationPanel.SetActive(active == UIPanelType.Education);
@@ -794,12 +745,6 @@ namespace Lootopia
             if (settingsPanel != null) settingsPanel.SetActive(active == UIPanelType.Settings);
             if (gameOverPanel != null) gameOverPanel.SetActive(active == UIPanelType.GameOver);
             if (victoryPanel != null) victoryPanel.SetActive(active == UIPanelType.Victory);
-
-            if (active == UIPanelType.Dialogue && dialogueBodyText != null)
-            {
-                dialogueTipIndex = 0;
-                dialogueBodyText.text = LootopiaLocalization.Get(MerchantTipKeys[0]);
-            }
 
             if (active == UIPanelType.Victory)
             {
@@ -838,7 +783,6 @@ namespace Lootopia
         {
             if (gsm == null || gsm.UIState == null) return;
             UIPanelType cur = gsm.UIState.ActivePanel;
-            if (cur == UIPanelType.Dialogue) cur = UIPanelType.Merchant;
 
             int idx = System.Array.IndexOf(HubPanels, cur);
             int nextIdx;
@@ -856,13 +800,7 @@ namespace Lootopia
 
         private void CyclePanelSubTab(UIPanelType panel, int delta)
         {
-            if (panel == UIPanelType.Merchant)
-            {
-                gsm.Sfx?.Play(SfxType.UiClick);
-                SetMerchantTab(!merchShopTabActive);
-                SelectDefaultForPanel(UIPanelType.Merchant);
-            }
-            else if (panel == UIPanelType.Exchange)
+            if (panel == UIPanelType.Exchange)
             {
                 gsm.Sfx?.Play(SfxType.UiClick);
                 var syms = new[] { CryptoSymbol.LST, CryptoSymbol.CRN, CryptoSymbol.AET };
@@ -883,8 +821,6 @@ namespace Lootopia
             switch (panel)
             {
                 case UIPanelType.Inventory: return inventoryPanel;
-                case UIPanelType.Merchant: return merchantPanel;
-                case UIPanelType.Dialogue: return dialoguePanel;
                 case UIPanelType.Wallet: return walletPanel;
                 case UIPanelType.Exchange: return exchangePanel;
                 case UIPanelType.Education: return educationPanel;
@@ -906,14 +842,6 @@ namespace Lootopia
             {
                 case UIPanelType.Pause:
                     preferred = container.transform.Find("ResumeBtn")?.GetComponent<Selectable>();
-                    break;
-                case UIPanelType.Dialogue:
-                    preferred = container.transform.Find("OpenShopBtn")?.GetComponent<Selectable>();
-                    break;
-                case UIPanelType.Merchant:
-                    preferred = merchShopTabActive
-                        ? (sinkWeaponBuyBtn != null && sinkWeaponBuyBtn.IsInteractable() ? sinkWeaponBuyBtn : (Selectable)merchTabShopBtn)
-                        : (merchSellEverythingBtn != null && merchSellEverythingBtn.IsInteractable() ? merchSellEverythingBtn : (Selectable)merchTabShopBtn);
                     break;
                 case UIPanelType.Exchange:
                     preferred = container.transform.Find("Buy1")?.GetComponent<Selectable>();
@@ -968,10 +896,6 @@ namespace Lootopia
                 var pair = localizedLabels[i];
                 if (pair.tmp != null) pair.tmp.text = LootopiaLocalization.Get(pair.key);
             }
-            if (controlsHintText != null)
-            {
-                controlsHintText.text = LootopiaLocalization.Get("hud_controls_hint");
-            }
 
             if (playerHealth != null)
             {
@@ -1019,7 +943,6 @@ namespace Lootopia
                 walletIncomeBreakdownText.text = LootopiaLocalization.Format("wallet_income_breakdown_v2",
                     gsm.TotalCombatIncome, gsm.CombatIncomeSharePercent, gsm.TradingRealizedPnL, gsm.Market.TotalFeesPaid, gsm.TotalLumenSpent);
             }
-            RefreshMerchantShopUI();
             RefreshControllerPromptsUI();
 
             var items = LootopiaCatalog.AllItems;
@@ -1048,31 +971,7 @@ namespace Lootopia
                     invListBtnTexts[i].color = isSel ? LootopiaUIDesignSystem.InkLight : LootopiaUIDesignSystem.InkDark;
                     invListBtnTexts[i].text = $"{locName.ToUpperInvariant()}  (x{qty})";
                 }
-                if (merchQtyTexts[i] != null)
-                {
-                    merchQtyTexts[i].text = LootopiaLocalization.Format("merch_row_info", locName, qty, info.BaseSellPrice);
-                }
-                int selCount = qty > 0 ? Mathf.Clamp(merchSelectedCounts[i], 1, qty) : 0;
-                merchSelectedCounts[i] = qty > 0 ? selCount : 1;
-                if (merchSelectQtyTexts[i] != null)
-                {
-                    merchSelectQtyTexts[i].text = selCount.ToString();
-                }
-                if (merchPreviewTexts[i] != null)
-                {
-                    merchPreviewTexts[i].text = LootopiaLocalization.Format("merch_total_preview", selCount * info.BaseSellPrice);
-                }
-                if (merchMinusBtns[i] != null) merchMinusBtns[i].interactable = qty > 1 && selCount > 1;
-                if (merchPlusBtns[i] != null) merchPlusBtns[i].interactable = qty > 1 && selCount < qty;
-                if (merchSell1Btns[i] != null)
-                {
-                    merchSell1Btns[i].interactable = qty > 0;
-                    var btnTmp = merchSell1Btns[i].GetComponentInChildren<TextMeshProUGUI>();
-                    if (btnTmp != null) btnTmp.text = LootopiaLocalization.Format("merch_sell_selected", Mathf.Max(1, selCount));
-                }
-                if (merchSellAllBtns[i] != null) merchSellAllBtns[i].interactable = qty > 0;
             }
-            if (merchSellEverythingBtn != null) merchSellEverythingBtn.interactable = gsm.Inventory.GetTotalItemCount() > 0;
             if (invSellAllBtn != null) invSellAllBtn.interactable = gsm.Inventory.GetTotalItemCount() > 0;
 
             // Update Ransel ID Right-Column Detail Card for selected item
@@ -1098,14 +997,6 @@ namespace Lootopia
             if (inventorySummaryText != null)
             {
                 inventorySummaryText.text = LootopiaLocalization.Format("inv_summary", gsm.Inventory.GetTotalItemCount(), gsm.Inventory.GetTotalSellValue());
-            }
-            if (merchantBalanceText != null)
-            {
-                merchantBalanceText.text = LootopiaLocalization.Format("merch_balance_bar", gsm.Wallet.LumenBalance, gsm.Inventory.GetTotalSellValue());
-            }
-            if (dialogueBodyText != null && dialoguePanel != null && dialoguePanel.activeSelf)
-            {
-                dialogueBodyText.text = LootopiaLocalization.Get(MerchantTipKeys[dialogueTipIndex % MerchantTipKeys.Length]);
             }
 
             // Wallet KPI Cards
@@ -1278,8 +1169,6 @@ namespace Lootopia
             modalBackdrop.SetActive(false);
 
             BuildInventoryPanel();
-            BuildMerchantPanel();
-            BuildDialoguePanel();
             BuildWalletPanel();
             BuildExchangePanel();
             BuildEducationPanel();
@@ -1415,7 +1304,6 @@ namespace Lootopia
             var btnExch = CreateHudActionBtn(hudRoot.transform, "BtnExchange", "Exchange [X]", panelMint, iconExchange, InkDark, ref rx, 168f, () => ToggleFromHud(UIPanelType.Exchange));
             hudExchBtnText = btnExch.GetComponentInChildren<TextMeshProUGUI>();
             BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnWallet", "Wallet", panelGold, iconWallet, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Wallet)), "hud_btn_wallet");
-            BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnMerchant", "Pedagang", panelOrange, iconCoin, InkDark, ref rx, 148f, () => ToggleFromHud(UIPanelType.Merchant)), "hud_btn_merchant");
             var btnInv = CreateHudActionBtn(hudRoot.transform, "BtnInv", "Tas [I]", panelCyan, iconBag, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Inventory));
             hudInvBtnText = btnInv.GetComponentInChildren<TextMeshProUGUI>();
 
@@ -1603,14 +1491,12 @@ namespace Lootopia
             powerKeyBadgeText = null;
             powerKeyPadIcon = null;
 
-            // Removed HUD elements remain null (all updaters are null-safe; gameplay systems stay active)
+            // 1. Removed HUD elements remain null (all updaters are null-safe; gameplay systems stay active)
             parrySlotBg = null;
             parryIconImage = null;
             parryCooldownOverlay = null;
             parryCountdownText = null;
             parryStatusText = null;
-            parryKeyBadgeText = null;
-            parryKeyPadIcon = null;
             dungeonProgressText = null;
             potionHudText = null;
         }
@@ -1915,390 +1801,6 @@ namespace Lootopia
                 LootopiaUIDesignSystem.CardPinkFrame);
             inventorySummaryText = CreateTmpText(footer.transform, "Summary", "", LootopiaTextStyle.Button, 18f, LootopiaUIDesignSystem.InkDark, TextAlignmentOptions.Center,
                 Vector2.zero, Vector2.one, new Vector2(14f, 4f), new Vector2(-14f, -4f));
-        }
-
-        private void BuildMerchantPanel()
-        {
-            merchantPanel = CreatePocketWindow("MerchantPanel", "MERCHANT KOTA — TOKO MATERIAL", panelGold, iconCoin, InkDark, 1080f, 730f);
-            BindWindowTitle(merchantPanel, "merch_title");
-
-            // Integrated Merchant NPC Dialogue Greeting Strip
-            var greetBox = CreateSlicedPanel(merchantPanel.transform, "MerchantDialogueStrip",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -154f), new Vector2(-24f, -92f),
-                FallbackSprite(cardPeach, panelPeach));
-            var portSlot = CreateSlicedPanel(greetBox.transform, "MerchantPortraitSlot",
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, -24f), new Vector2(60f, 24f),
-                FallbackSprite(cardCream, panelCream));
-            CreateIcon(portSlot.transform, "Portrait", merchantPortrait,
-                Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f));
-            merchantGreetingText = CreateTmpText(greetBox.transform, "Greeting",
-                LootopiaLocalization.Get("merch_greeting_default"),
-                LootopiaTextStyle.Body, 18.5f, InkDark, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(74f, 4f), new Vector2(-16f, -4f));
-
-            // Balance & Bag Value Banner
-            var balBar = CreateSlicedPanel(merchantPanel.transform, "BalanceBar",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -204f), new Vector2(-24f, -162f),
-                FallbackSprite(cardGold, panelGold));
-            merchantBalanceText = CreateTmpText(balBar.transform, "Balance", "", LootopiaTextStyle.Subheading, 20f, InkDark, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(16f, 0f), new Vector2(-16f, 0f));
-
-            // Merchant Tabs: [Sell Materials] | [Shop & Upgrades]
-            merchTabSellBtn = CreatePocketButton(merchantPanel.transform, "TabSellBtn", "Jual Material", 19f, panelCyan, InkDark,
-                new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(24f, -252f), new Vector2(-8f, -212f), () => SetMerchantTab(false));
-            BindBtnLoc(merchTabSellBtn, "merch_tab_sell");
-            merchTabShopBtn = CreatePocketButton(merchantPanel.transform, "TabShopBtn", "Toko & Upgrade", 19f, panelGold, InkDark,
-                new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(8f, -252f), new Vector2(-24f, -212f), () => SetMerchantTab(true));
-            BindBtnLoc(merchTabShopBtn, "merch_tab_shop");
-
-            // Container A: Sell Materials (existing 4 rows + Sell Everything button)
-            merchSellContainer = new GameObject("SellTabContent");
-            merchSellContainer.transform.SetParent(merchantPanel.transform, false);
-            var sellRt = merchSellContainer.AddComponent<RectTransform>();
-            sellRt.anchorMin = Vector2.zero;
-            sellRt.anchorMax = Vector2.one;
-            sellRt.offsetMin = Vector2.zero;
-            sellRt.offsetMax = Vector2.zero;
-
-            var items = LootopiaCatalog.AllItems;
-            for (int i = 0; i < items.Length; i++)
-            {
-                ItemId itemId = items[i];
-                float top = -264f - i * 88f;
-                var row = CreateSlicedPanel(merchSellContainer.transform, $"MerchRow_{itemId}",
-                    new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(24f, top - 78f), new Vector2(-24f, top),
-                    FallbackSprite(cardCream, panelCream));
-
-                var slot = CreateSlicedPanel(row.transform, "Slot",
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, -26f), new Vector2(66f, 26f),
-                    FallbackSprite(cardPeach, panelPeach));
-                CreateIcon(slot.transform, "Icon", GetItemSprite(itemId),
-                    Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
-
-                int rowIndex = i;
-                merchQtyTexts[i] = CreateTmpText(row.transform, "Info", "", LootopiaTextStyle.Body, 19f, InkDark, TextAlignmentOptions.MidlineLeft,
-                    Vector2.zero, new Vector2(0.50f, 1f), new Vector2(78f, 16f), Vector2.zero);
-
-                merchPreviewTexts[i] = CreateTmpText(row.transform, "TotalPreview", "", LootopiaTextStyle.Caption, 16.5f, ProfitGreen, TextAlignmentOptions.MidlineLeft,
-                    Vector2.zero, new Vector2(0.50f, 0.45f), new Vector2(78f, 4f), Vector2.zero);
-
-                // Quantity selector (- [qty] +)
-                merchMinusBtns[i] = CreatePocketButton(row.transform, $"QtyMinus_{itemId}", "-", 20f, panelPeach, InkDark,
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-478f, -22f), new Vector2(-436f, 22f), () =>
-                    {
-                        int owned = gsm.Inventory.GetQuantity(itemId);
-                        if (owned > 1)
-                        {
-                            merchSelectedCounts[rowIndex] = Mathf.Clamp(merchSelectedCounts[rowIndex] - 1, 1, owned);
-                            RefreshAllUI();
-                        }
-                    });
-
-                var qtyPill = CreateSlicedPanel(row.transform, $"QtyBox_{itemId}",
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-430f, -22f), new Vector2(-374f, 22f),
-                    FallbackSprite(cardPeach, panelPeach));
-                merchSelectQtyTexts[i] = CreateTmpText(qtyPill.transform, "QtyVal", "0", LootopiaTextStyle.Subheading, 19f, InkDark, TextAlignmentOptions.Center,
-                    Vector2.zero, Vector2.one, new Vector2(4f, 0f), new Vector2(-4f, 0f));
-
-                merchPlusBtns[i] = CreatePocketButton(row.transform, $"QtyPlus_{itemId}", "+", 20f, panelPeach, InkDark,
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-368f, -22f), new Vector2(-326f, 22f), () =>
-                    {
-                        int owned = gsm.Inventory.GetQuantity(itemId);
-                        if (owned > 1)
-                        {
-                            merchSelectedCounts[rowIndex] = Mathf.Clamp(merchSelectedCounts[rowIndex] + 1, 1, owned);
-                            RefreshAllUI();
-                        }
-                    });
-
-                merchSell1Btns[i] = CreatePocketButton(row.transform, $"Sell1_{itemId}", "Jual (1)", 18f, panelCyan, InkDark,
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-316f, -24f), new Vector2(-174f, 24f), () =>
-                    {
-                        int owned = gsm.Inventory.GetQuantity(itemId);
-                        int sellQty = owned > 0 ? Mathf.Clamp(merchSelectedCounts[rowIndex], 1, owned) : 1;
-                        if (!gsm.SellMaterial(itemId, sellQty, out string msg))
-                        {
-                            gsm.Sfx?.Play(SfxType.Error);
-                            gsm.UIState?.Notify(msg, true);
-                        }
-                        else if (merchantGreetingText != null)
-                        {
-                            merchantGreetingText.text = LootopiaLocalization.Format("merch_thanks_1", msg);
-                        }
-                    });
-
-                merchSellAllBtns[i] = CreatePocketButton(row.transform, $"SellAll_{itemId}", "Jual Semua", 18f, panelGold, InkDark,
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-164f, -24f), new Vector2(-14f, 24f), () =>
-                    {
-                        int qty = gsm.Inventory.GetQuantity(itemId);
-                        if (qty <= 0 || !gsm.SellMaterial(itemId, qty, out string msg))
-                        {
-                            gsm.Sfx?.Play(SfxType.Error);
-                            gsm.UIState?.Notify(LootopiaLocalization.Get("merch_err_no_item"), true);
-                        }
-                        else if (merchantGreetingText != null)
-                        {
-                            merchantGreetingText.text = LootopiaLocalization.Format("merch_thanks_all", msg);
-                        }
-                    });
-                BindBtnLoc(merchSellAllBtns[i], "merch_sell_all");
-            }
-
-            merchSellEverythingBtn = CreatePocketButton(merchSellContainer.transform, "SellEverythingBtn", "Jual Semua Material Sekaligus", 22f, panelMint, InkDark,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-240f, 18f), new Vector2(240f, 70f), () =>
-                {
-                    int sold = gsm.SellAllMaterials(out float earned);
-                    if (sold == 0)
-                    {
-                        gsm.Sfx?.Play(SfxType.Error);
-                        gsm.UIState?.Notify(LootopiaLocalization.Get("merch_err_empty_bag"), true);
-                    }
-                    else if (merchantGreetingText != null)
-                    {
-                        merchantGreetingText.text = LootopiaLocalization.Format("merch_thanks_everything", earned);
-                    }
-                });
-            BindBtnLoc(merchSellEverythingBtn, "merch_sell_everything");
-
-            // Container B: Shop & Upgrades (Economy Sinks — Weapon Upgrade, Health Potion, Boss Arena Seal)
-            merchShopContainer = new GameObject("ShopTabContent");
-            merchShopContainer.transform.SetParent(merchantPanel.transform, false);
-            var shopRt = merchShopContainer.AddComponent<RectTransform>();
-            shopRt.anchorMin = Vector2.zero;
-            shopRt.anchorMax = Vector2.one;
-            shopRt.offsetMin = Vector2.zero;
-            shopRt.offsetMax = Vector2.zero;
-
-            // Card 1: Weapon Upgrade
-            var wepCard = CreateSlicedPanel(merchShopContainer.transform, "SinkWeaponCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -386f), new Vector2(-24f, -268f),
-                FallbackSprite(cardCream, panelCream));
-            sinkWeaponTitleText = CreateTmpText(wepCard.transform, "Title", "", LootopiaTextStyle.Subheading, 21f, InkDark, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 0.5f), new Vector2(0.68f, 1f), new Vector2(22f, 0f), new Vector2(-8f, -12f));
-            sinkWeaponDescText = CreateTmpText(wepCard.transform, "Desc", "", LootopiaTextStyle.Body, 17.5f, InkMuted, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 0f), new Vector2(0.68f, 0.52f), new Vector2(22f, 12f), new Vector2(-8f, 0f));
-            sinkWeaponBuyBtn = CreatePocketButton(wepCard.transform, "BuyWeaponBtn", "Upgrade", 19f, panelGold, InkDark,
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-290f, -28f), new Vector2(-20f, 28f), () =>
-                {
-                    if (!gsm.TryUpgradeWeapon(out string msg))
-                    {
-                        gsm.Sfx?.Play(SfxType.Error);
-                        gsm.UIState?.Notify(msg, true);
-                    }
-                    else if (merchantGreetingText != null) merchantGreetingText.text = msg;
-                });
-
-            // Card 2: Health Potion (Buy + Use)
-            var potCard = CreateSlicedPanel(merchShopContainer.transform, "SinkPotionCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -520f), new Vector2(-24f, -402f),
-                FallbackSprite(cardCream, panelCream));
-            sinkPotionTitleText = CreateTmpText(potCard.transform, "Title", "", LootopiaTextStyle.Subheading, 21f, InkDark, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 0.5f), new Vector2(0.60f, 1f), new Vector2(22f, 0f), new Vector2(-8f, -12f));
-            sinkPotionDescText = CreateTmpText(potCard.transform, "Desc", "", LootopiaTextStyle.Body, 17.5f, InkMuted, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 0f), new Vector2(0.60f, 0.52f), new Vector2(22f, 12f), new Vector2(-8f, 0f));
-            sinkPotionUseBtn = CreatePocketButton(potCard.transform, "UsePotionBtn", "Pakai [R]", 18f, panelMint, InkDark,
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-386f, -28f), new Vector2(-224f, 28f), () =>
-                {
-                    if (!gsm.TryUseHealthPotion(out string msg))
-                    {
-                        gsm.Sfx?.Play(SfxType.Error);
-                        gsm.UIState?.Notify(msg, true);
-                    }
-                    else if (merchantGreetingText != null) merchantGreetingText.text = msg;
-                });
-            sinkPotionBuyBtn = CreatePocketButton(potCard.transform, "BuyPotionBtn", "Beli", 18f, panelCyan, InkDark,
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-212f, -28f), new Vector2(-20f, 28f), () =>
-                {
-                    if (!gsm.TryBuyHealthPotion(out string msg))
-                    {
-                        gsm.Sfx?.Play(SfxType.Error);
-                        gsm.UIState?.Notify(msg, true);
-                    }
-                    else if (merchantGreetingText != null) merchantGreetingText.text = msg;
-                });
-
-            // Card 3: Boss Arena Seal / Enter Boss Phase Trigger
-            var sealCard = CreateSlicedPanel(merchShopContainer.transform, "SinkBossSealCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -654f), new Vector2(-24f, -536f),
-                FallbackSprite(cardPeach, panelPeach));
-            sinkSealTitleText = CreateTmpText(sealCard.transform, "Title", "", LootopiaTextStyle.Subheading, 21f, InkDark, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 0.5f), new Vector2(0.68f, 1f), new Vector2(22f, 0f), new Vector2(-8f, -12f));
-            sinkSealDescText = CreateTmpText(sealCard.transform, "Desc", "", LootopiaTextStyle.Body, 17.5f, InkMuted, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 0f), new Vector2(0.68f, 0.52f), new Vector2(22f, 12f), new Vector2(-8f, 0f));
-            sinkSealActionBtn = CreatePocketButton(sealCard.transform, "BuyBossSealBtn", "Buka", 19f, panelOrange, InkDark,
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-290f, -28f), new Vector2(-20f, 28f), () =>
-                {
-                    if (!gsm.BossSealUnlocked)
-                    {
-                        if (!gsm.TryBuyBossSeal(out string msg))
-                        {
-                            gsm.Sfx?.Play(SfxType.Error);
-                            gsm.UIState?.Notify(msg, true);
-                        }
-                        else if (merchantGreetingText != null) merchantGreetingText.text = msg;
-                    }
-                    else if (gsm.CanEnterBossPhase)
-                    {
-                        if (!gsm.TryStartBossPhaseTransition(out string msg))
-                        {
-                            gsm.Sfx?.Play(SfxType.Error);
-                            gsm.UIState?.Notify(msg, true);
-                        }
-                    }
-                });
-
-            SetMerchantTab(false);
-        }
-
-        public void SetMerchantTab(bool showShop)
-        {
-            merchShopTabActive = showShop;
-            if (merchSellContainer != null) merchSellContainer.SetActive(!showShop);
-            if (merchShopContainer != null) merchShopContainer.SetActive(showShop);
-            if (merchTabSellBtn != null)
-            {
-                var img = merchTabSellBtn.GetComponent<Image>();
-                if (img != null) img.sprite = FallbackSprite(!showShop ? panelCyan : panelGrey, panelSprite);
-            }
-            if (merchTabShopBtn != null)
-            {
-                var img = merchTabShopBtn.GetComponent<Image>();
-                if (img != null) img.sprite = FallbackSprite(showShop ? panelGold : panelGrey, panelSprite);
-            }
-            RefreshMerchantShopUI();
-        }
-
-        private void RefreshMerchantShopUI()
-        {
-            if (gsm == null) return;
-
-            if (sinkWeaponTitleText != null)
-            {
-                sinkWeaponTitleText.text = LootopiaLocalization.Format("sink_weapon_title", gsm.WeaponTier, gsm.MaxWeaponTier);
-            }
-            if (sinkWeaponDescText != null)
-            {
-                int cur = gsm.CurrentWeaponDamage;
-                if (gsm.WeaponTier >= gsm.MaxWeaponTier)
-                    sinkWeaponDescText.text = LootopiaLocalization.Format("sink_weapon_desc_max", cur, cur * LootopiaRules.PowerStrikeDamageMultiplier);
-                else
-                    sinkWeaponDescText.text = LootopiaLocalization.Format("sink_weapon_desc", cur, gsm.NextWeaponDamage,
-                        cur * LootopiaRules.PowerStrikeDamageMultiplier, gsm.NextWeaponDamage * LootopiaRules.PowerStrikeDamageMultiplier);
-            }
-            if (sinkWeaponBuyBtn != null)
-            {
-                bool canUp = gsm.WeaponTier < gsm.MaxWeaponTier;
-                sinkWeaponBuyBtn.interactable = canUp;
-                var t = sinkWeaponBuyBtn.GetComponentInChildren<TextMeshProUGUI>();
-                if (t != null) t.text = canUp
-                    ? LootopiaLocalization.Format("sink_upgrade_btn", gsm.NextWeaponUpgradeCost)
-                    : LootopiaLocalization.Get("sink_weapon_max");
-            }
-
-            if (sinkPotionTitleText != null)
-            {
-                sinkPotionTitleText.text = LootopiaLocalization.Format("sink_potion_title", gsm.HealthPotions, LootopiaRules.MaxHealthPotionsHeld);
-            }
-            if (sinkPotionDescText != null)
-            {
-                sinkPotionDescText.text = LootopiaLocalization.Format("sink_potion_desc", LootopiaRules.HealthPotionHealAmount);
-            }
-            if (sinkPotionBuyBtn != null)
-            {
-                sinkPotionBuyBtn.interactable = gsm.HealthPotions < LootopiaRules.MaxHealthPotionsHeld;
-                var t = sinkPotionBuyBtn.GetComponentInChildren<TextMeshProUGUI>();
-                if (t != null) t.text = LootopiaLocalization.Format("sink_potion_buy", LootopiaRules.HealthPotionCostLumen);
-            }
-            if (sinkPotionUseBtn != null)
-            {
-                sinkPotionUseBtn.interactable = gsm.HealthPotions > 0 && playerHealth != null && playerHealth.CurrentHp < playerHealth.MaxHp;
-                var t = sinkPotionUseBtn.GetComponentInChildren<TextMeshProUGUI>();
-                if (t != null) t.text = LootopiaLocalization.Get("sink_potion_use");
-            }
-
-            if (sinkSealTitleText != null)
-            {
-                sinkSealTitleText.text = LootopiaLocalization.Get("sink_seal_title");
-            }
-            if (sinkSealDescText != null)
-            {
-                sinkSealDescText.text = LootopiaLocalization.Get(gsm.BossSealUnlocked ? "sink_seal_desc_ready" : "sink_seal_desc_locked");
-            }
-            if (sinkSealActionBtn != null)
-            {
-                var t = sinkSealActionBtn.GetComponentInChildren<TextMeshProUGUI>();
-                if (!gsm.BossSealUnlocked)
-                {
-                    sinkSealActionBtn.interactable = true;
-                    if (t != null) t.text = LootopiaLocalization.Format("sink_seal_buy", LootopiaRules.BossSealCostLumen);
-                }
-                else if (gsm.CanEnterBossPhase)
-                {
-                    sinkSealActionBtn.interactable = true;
-                    if (t != null) t.text = LootopiaLocalization.Get("sink_enter_boss");
-                }
-                else
-                {
-                    sinkSealActionBtn.interactable = false;
-                    if (t != null) t.text = gsm.FinalBossDefeated
-                        ? LootopiaLocalization.Get("boss_tr_defeated")
-                        : (gsm.BossPhaseActive ? LootopiaLocalization.Get("boss_tr_already") : LootopiaLocalization.Get("sink_seal_owned"));
-                }
-            }
-        }
-
-        private void BuildDialoguePanel()
-        {
-            // Bottom-anchored RPG Dialogue Box matching Pocket GUI dialogue aesthetic
-            dialoguePanel = CreateSlicedPanel(modalBackdrop.transform, "DialoguePanel",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(-500f, 42f), new Vector2(500f, 302f),
-                FallbackSprite(panelCream, panelSprite));
-
-            // Speaker Nameplate overlapping top-left
-            var nameplate = CreateSlicedPanel(dialoguePanel.transform, "SpeakerNameplate",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -20f), new Vector2(310f, 32f),
-                FallbackSprite(panelPink, panelSprite));
-            BindLoc(CreateTmpText(nameplate.transform, "SpeakerName", "MERCHANT KOTA", LootopiaTextStyle.Heading, 24f, InkDark, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-10f, 0f)), "npc_speaker");
-
-            // Portrait Box on left
-            var portFrame = CreateSlicedPanel(dialoguePanel.transform, "PortraitFrame",
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, -86f), new Vector2(174f, 64f),
-                FallbackSprite(cardPeach, panelPeach));
-            CreateIcon(portFrame.transform, "NpcPortrait", merchantPortrait,
-                Vector2.zero, Vector2.one, new Vector2(14f, 12f), new Vector2(-14f, -12f));
-
-            // Dialogue text area
-            var textCard = CreateSlicedPanel(dialoguePanel.transform, "DialogueBodyBox",
-                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(190f, 84f), new Vector2(-24f, -34f),
-                FallbackSprite(cardCream, panelCream));
-            dialogueBodyText = CreateTmpText(textCard.transform, "DialogueBody", LootopiaLocalization.Get(MerchantTipKeys[0]), LootopiaTextStyle.Body, 22f, InkDark, TextAlignmentOptions.TopLeft,
-                Vector2.zero, Vector2.one, new Vector2(18f, 12f), new Vector2(-18f, -12f));
-
-            // Action Buttons along bottom (generous spacing & non-cramped labels)
-            BindBtnLoc(CreatePocketButton(dialoguePanel.transform, "OpenShopBtn", "Buka Toko Material", 20f, panelMint, InkDark,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(190f, 20f), new Vector2(466f, 70f), () =>
-                {
-                    gsm?.UIState?.OpenPanel(UIPanelType.Merchant);
-                }, iconCoin), "dlg_open_shop");
-
-            BindBtnLoc(CreatePocketButton(dialoguePanel.transform, "NextTipBtn", "Tips Pasar", 20f, panelGold, InkDark,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(482f, 20f), new Vector2(736f, 70f), () =>
-                {
-                    dialogueTipIndex = (dialogueTipIndex + 1) % MerchantTipKeys.Length;
-                    if (dialogueBodyText != null) dialogueBodyText.text = LootopiaLocalization.Get(MerchantTipKeys[dialogueTipIndex]);
-                }, iconEdu), "dlg_next_tip");
-
-            var closeDlgBtn = CreatePocketButton(dialoguePanel.transform, "CloseDialogueBtn", "Tutup [Esc]", 19f, panelGrey, InkDark,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-248f, 20f), new Vector2(-24f, 70f), () =>
-                {
-                    gsm?.UIState?.CloseAll();
-                });
-            dlgCloseBtnText = closeDlgBtn.GetComponentInChildren<TextMeshProUGUI>();
-
-            dialoguePanel.SetActive(false);
         }
 
         private void BuildWalletPanel()
@@ -2736,33 +2238,7 @@ namespace Lootopia
             bool pad = im != null && im.IsUsingController;
             InputDeviceFamily fam = pad ? im.ActiveDeviceFamily : (im != null && im.CurrentGamepad != null ? LootopiaInputManager.ClassifyGamepad(im.CurrentGamepad) : InputDeviceFamily.Xbox);
 
-            // 1. Bottom ControlsHint strip (never show keyboard & controller hints simultaneously!)
-            if (controlsHintText != null)
-            {
-                if (pad)
-                {
-                    controlsHintText.text = LootopiaLocalization.Format("hud_controls_hint_pad",
-                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.Jump), fam),
-                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.Attack), fam),
-                        ControllerPromptIcons.GetButtonLabel("rightTrigger", fam),
-                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.PowerStrike), fam),
-                        ControllerPromptIcons.GetButtonLabel(im.GetBindingControlName(RebindableGamepadAction.Dash), fam),
-                        ControllerPromptIcons.GetButtonLabel("leftTrigger", fam),
-                        ControllerPromptIcons.GetButtonLabel("leftShoulder", fam),
-                        ControllerPromptIcons.GetButtonLabel("rightShoulder", fam),
-                        ControllerPromptIcons.GetButtonLabel("start", fam));
-                }
-                else
-                {
-                    controlsHintText.text = LootopiaLocalization.Get("hud_controls_hint");
-                }
-            }
-
-            // 2. Skill HUD Badges (pixel-art controller icon + short button name vs Keyboard key)
-            UpdateSkillBadgePrompt(dashKeyBadgeText, dashKeyPadIcon, pad, fam, RebindableGamepadAction.Dash, "Left Shift");
-            UpdateSkillBadgePrompt(powerKeyBadgeText, powerKeyPadIcon, pad, fam, RebindableGamepadAction.PowerStrike, "Q");
-
-            // 3. Top-Right HUD Buttons & Dialogue Close Button
+            // 1. Top-Right HUD Buttons
             if (hudInvBtnText != null) hudInvBtnText.text = LootopiaLocalization.Get(pad ? "hud_btn_inventory_pad" : "hud_btn_inventory");
             if (hudExchBtnText != null) hudExchBtnText.text = LootopiaLocalization.Get(pad ? "hud_btn_exchange_pad" : "hud_btn_exchange");
             if (hudEduBtnText != null) hudEduBtnText.text = LootopiaLocalization.Get(pad ? "hud_btn_edu_pad" : "hud_btn_edu");
@@ -2772,25 +2248,19 @@ namespace Lootopia
                     ? LootopiaLocalization.Format("hud_btn_pause_pad", ControllerPromptIcons.GetButtonLabel("start", fam))
                     : LootopiaLocalization.Get("hud_btn_pause");
             }
-            if (dlgCloseBtnText != null)
-            {
-                dlgCloseBtnText.text = pad
-                    ? LootopiaLocalization.Format("dlg_close_pad", ControllerPromptIcons.GetButtonLabel("buttonEast", fam))
-                    : LootopiaLocalization.Get("menu_close_esc");
-            }
 
-            // 4. Modal Controller Prompt Footer
+            // 2. Modal Controller Prompt Footer
             if (modalPadFooter != null)
             {
                 UIPanelType active = gsm != null && gsm.UIState != null ? gsm.UIState.ActivePanel : UIPanelType.None;
-                bool showFooter = pad && active != UIPanelType.None && active != UIPanelType.Dialogue;
+                bool showFooter = pad && active != UIPanelType.None;
                 modalPadFooter.SetActive(showFooter);
                 if (showFooter)
                 {
                     modalPadFooter.transform.SetAsLastSibling();
                     if (modalPadConfirmIcon != null) modalPadConfirmIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonSouth", fam);
                     if (modalPadBackIcon != null) modalPadBackIcon.sprite = ControllerPromptIcons.GetButtonIcon("buttonEast", fam);
-                    bool hasSub = active == UIPanelType.Merchant || active == UIPanelType.Exchange || active == UIPanelType.Education;
+                    bool hasSub = active == UIPanelType.Exchange || active == UIPanelType.Education;
                     string aLbl = ControllerPromptIcons.GetButtonLabel("buttonSouth", fam);
                     string bLbl = ControllerPromptIcons.GetButtonLabel("buttonEast", fam);
                     string lbLbl = ControllerPromptIcons.GetButtonLabel("leftShoulder", fam);

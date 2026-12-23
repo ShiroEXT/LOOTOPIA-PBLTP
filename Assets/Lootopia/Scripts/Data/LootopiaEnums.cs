@@ -38,15 +38,13 @@ namespace Lootopia
     {
         None = 0,
         Inventory = 1,
-        Merchant = 2,
         Wallet = 3,
         Exchange = 4,
         Education = 5,
         Pause = 6,
         Settings = 7,
         GameOver = 8,
-        Victory = 9,
-        Dialogue = 10
+        Victory = 9
     }
 
     /// <summary>
