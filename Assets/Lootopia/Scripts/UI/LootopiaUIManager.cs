@@ -1307,19 +1307,19 @@ namespace Lootopia
             var btnInv = CreateHudActionBtn(hudRoot.transform, "BtnInv", "Tas [I]", panelCyan, iconBag, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Inventory));
             hudInvBtnText = btnInv.GetComponentInChildren<TextMeshProUGUI>();
 
-            // Sleek News Pill right beneath action dock (auto-size + ellipsis overflow guard)
+            // Sleek News Pill right beneath action dock (bilingual wrap + auto-size so long headlines never clip)
             var newsPill = CreateSlicedPanel(hudRoot.transform, "MarketNewsPill",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(rx + 10f, -108f), new Vector2(-18f, -68f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(rx + 10f, -114f), new Vector2(-18f, -68f),
                 FallbackSprite(panelPeach, panelCream));
             CreateIcon(newsPill.transform, "MailIcon", iconMail,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, -13f), new Vector2(36f, 13f));
-            newsText = CreateTmpText(newsPill.transform, "NewsText", "Berita Pasar: ...", LootopiaTextStyle.Caption, 18f, InkDark, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(44f, 0f), new Vector2(-16f, 0f));
-            newsText.textWrappingMode = TextWrappingModes.NoWrap;
+            newsText = CreateTmpText(newsPill.transform, "NewsText", "Berita Pasar: ...", LootopiaTextStyle.Caption, 16.5f, InkDark, TextAlignmentOptions.MidlineLeft,
+                Vector2.zero, Vector2.one, new Vector2(44f, 3f), new Vector2(-14f, -3f));
+            newsText.textWrappingMode = TextWrappingModes.Normal;
             newsText.enableAutoSizing = true;
-            newsText.fontSizeMin = 13f;
-            newsText.fontSizeMax = 18f;
-            newsText.overflowMode = TextOverflowModes.Ellipsis;
+            newsText.fontSizeMin = 11.5f;
+            newsText.fontSizeMax = 16.5f;
+            newsText.overflowMode = TextOverflowModes.Overflow;
 
             // --- BOSS HEALTH BAR (Top-Center, retro pastel pixel-art frame, auto-shown when Boss is active) ---
             bossHudBar = CreateSlicedPanel(hudRoot.transform, "BossHudBar",
@@ -1919,8 +1919,12 @@ namespace Lootopia
             var evBox = CreateSlicedPanel(exchangePanel.transform, "EventBox",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -534f), new Vector2(-24f, -456f),
                 FallbackSprite(cardPeach, panelPeach));
-            exchangeEventText = CreateTmpText(evBox.transform, "EventText", "", LootopiaTextStyle.Body, 19f, InkDark, TextAlignmentOptions.MidlineLeft,
+            exchangeEventText = CreateTmpText(evBox.transform, "EventText", "", LootopiaTextStyle.Body, 18.5f, InkDark, TextAlignmentOptions.MidlineLeft,
                 Vector2.zero, Vector2.one, new Vector2(18f, 6f), new Vector2(-18f, -6f));
+            exchangeEventText.textWrappingMode = TextWrappingModes.Normal;
+            exchangeEventText.enableAutoSizing = true;
+            exchangeEventText.fontSizeMin = 13f;
+            exchangeEventText.fontSizeMax = 18.5f;
 
             // Holding summary bar
             var holdBar = CreateSlicedPanel(exchangePanel.transform, "HoldingBar",

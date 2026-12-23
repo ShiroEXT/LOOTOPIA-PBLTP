@@ -73,16 +73,17 @@ namespace Lootopia
         public event Action OnMarketUpdated;
         public event Action<MarketEventInfo> OnMarketEventTriggered;
 
+        // Scheduled random market events ONLY (ev_2..ev_5).
+        // ev_init, ev_0 (Dungeon 1), ev_1 (Dungeon 2), ev_6 (Boss Dragon), ev_damin, ev_hunt are gameplay-triggered only.
         private static readonly MarketEventInfo[] Events =
         {
-            new MarketEventInfo("ev_0_head", "ev_0_note", 0.005f, 0.11f, 0.04f),
-            new MarketEventInfo("ev_1_head", "ev_1_note", 0.003f, 0.04f, 0.18f),
             new MarketEventInfo("ev_2_head", "ev_2_note", -0.004f, -0.05f, -0.15f),
             new MarketEventInfo("ev_3_head", "ev_3_note", -0.01f, -0.09f, -0.12f),
             new MarketEventInfo("ev_4_head", "ev_4_note", 0.002f, 0.02f, -0.03f),
-            new MarketEventInfo("ev_5_head", "ev_5_note", 0f, 0.01f, 0.02f),
-            new MarketEventInfo("ev_6_head", "ev_6_note", 0.004f, 0.07f, 0.16f)
+            new MarketEventInfo("ev_5_head", "ev_5_note", 0f, 0.01f, 0.02f)
         };
+
+        public int ScheduledEventCount => Events.Length;
 
         public CryptoMarketSystem(WalletSystem walletSystem)
         {
@@ -195,15 +196,22 @@ namespace Lootopia
             TickCount++;
             if (forceEvent || TickCount % 2 == 0)
             {
-                var ev = Events[rng.Next(Events.Length)];
-                LastEvent = ev;
-                StepPrices(ev.LstImpact, ev.CrnImpact, ev.AetImpact, true);
-                OnMarketEventTriggered?.Invoke(ev);
+                TriggerScheduledEvent(rng.Next(Events.Length));
             }
             else
             {
                 StepPrices(0f, 0f, 0f, true);
             }
+        }
+
+        public void TriggerScheduledEvent(int index)
+        {
+            if (Events.Length == 0) return;
+            var ev = Events[((index % Events.Length) + Events.Length) % Events.Length];
+            LastEvent = ev;
+            bool skipLst = Mathf.Approximately(ev.LstImpact, 0f);
+            StepPrices(ev.LstImpact, ev.CrnImpact, ev.AetImpact, true, skipLst);
+            OnMarketEventTriggered?.Invoke(ev);
         }
 
         public float EstimateBuyFee(CryptoSymbol symbol, float units)
@@ -219,12 +227,21 @@ namespace Lootopia
             return (float)Math.Round(coins[symbol].CurrentPrice * actual * TransactionFeeRate, 2);
         }
 
-        public void NotifyGameplayEvent(string headlineKey, float crnImpact, float aetImpact, string noteKey = "ev_gameplay_note")
+        public void NotifyGameplayEvent(
+            string headlineKey, float crnImpact, float aetImpact,
+            string noteKey = "ev_gameplay_note", float lstImpact = 0f, bool lstUnchanged = true)
         {
-            var ev = new MarketEventInfo(headlineKey, noteKey, 0.002f, crnImpact, aetImpact);
+            var ev = new MarketEventInfo(headlineKey, noteKey, lstUnchanged ? 0f : lstImpact, crnImpact, aetImpact);
             LastEvent = ev;
-            StepPrices(ev.LstImpact, ev.CrnImpact, ev.AetImpact, true);
+            StepPrices(ev.LstImpact, ev.CrnImpact, ev.AetImpact, true, lstUnchanged);
             OnMarketEventTriggered?.Invoke(ev);
+        }
+
+        public void NotifyHuntEvent()
+        {
+            float crn = 0.05f + (float)rng.NextDouble() * 0.01f; // +5% .. +6%
+            float aet = 0.02f + (float)rng.NextDouble() * 0.06f; // +2% .. +8%
+            NotifyGameplayEvent("ev_hunt_head", crn, aet, "ev_hunt_note", 0f, lstUnchanged: true);
         }
 
         public bool BuyUnits(CryptoSymbol symbol, float units, out string message)
@@ -339,15 +356,31 @@ namespace Lootopia
 
         public float GetTotalNetWorth() => wallet.LumenBalance + GetTotalPortfolioValue();
 
-        private void StepPrices(float lstBias, float crnBias, float aetBias, bool notify)
+        private void StepPrices(float lstBias, float crnBias, float aetBias, bool notify, bool skipLst = false)
         {
-            StepSingleCoin(coins[CryptoSymbol.LST], lstBias);
+            if (skipLst)
+            {
+                KeepCoinPriceUnchanged(coins[CryptoSymbol.LST]);
+            }
+            else
+            {
+                StepSingleCoin(coins[CryptoSymbol.LST], lstBias);
+            }
             StepSingleCoin(coins[CryptoSymbol.CRN], crnBias);
             StepSingleCoin(coins[CryptoSymbol.AET], aetBias);
 
             if (notify)
             {
                 OnMarketUpdated?.Invoke();
+            }
+        }
+
+        private static void KeepCoinPriceUnchanged(CryptoCoinState coin)
+        {
+            coin.PriceHistory.Add(coin.CurrentPrice);
+            if (coin.PriceHistory.Count > MaxHistoryPoints)
+            {
+                coin.PriceHistory.RemoveAt(0);
             }
         }
 
