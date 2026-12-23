@@ -1352,44 +1352,56 @@ namespace Lootopia
                 LootopiaUIDesignSystem.WindowCream);
             LootopiaUIDesignSystem.AddWindowShadow(statusCard);
 
-            // Pocket 7-Heart Health Bezel (7 discrete heart icons tied directly to PlayerHealth 0..7, zero 0-100 text)
+            // Pocket 7-Heart Health Bezel (7 discrete heart icons with generous spacing)
             var hpBezel = CreateSlicedPanel(statusCard.transform, "HpBezel",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -52f), new Vector2(304f, -12f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -52f), new Vector2(304f, -12f),
                 FallbackSprite(panelNavy, panelSprite));
 
             Sprite resolvedHeart = FallbackSprite(iconHeart, heartIcon);
             for (int i = 0; i < hpHeartIcons.Length; i++)
             {
-                float hx = 12f + i * 38f;
+                float hx = 14f + i * 38f;
                 hpHeartIcons[i] = CreateIcon(hpBezel.transform, $"HpHeart_{i}", resolvedHeart,
                     new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(hx, -15f), new Vector2(hx + 30f, 15f));
+                    new Vector2(hx, -14f), new Vector2(hx + 28f, 14f));
             }
 
-            // Separate 3-Lives Chip (Pink Pocket badge)
+            // Separate 3-Lives Chip (Pink Pocket badge, auto-sized)
             var livesChip = CreateSlicedPanel(statusCard.transform, "LivesChip",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(312f, -52f), new Vector2(442f, -12f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(312f, -52f), new Vector2(446f, -12f),
                 FallbackSprite(panelPink, panelPeach));
             CreateIcon(livesChip.transform, "LivesHeart", resolvedHeart,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, -11f), new Vector2(30f, 11f));
             livesText = CreateTmpText(livesChip.transform, "LivesText", "Lives 3/3", LootopiaTextStyle.Button, 17f, InkDark, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(34f, 0f), new Vector2(-6f, 0f));
+                Vector2.zero, Vector2.one, new Vector2(34f, 0f), new Vector2(-8f, 0f));
+            livesText.textWrappingMode = TextWrappingModes.NoWrap;
+            livesText.enableAutoSizing = true;
+            livesText.fontSizeMin = 12f;
+            livesText.fontSizeMax = 17f;
 
-            // Gold Lumen Balance Chip
+            // Gold Lumen Balance Chip (auto-sized so 2,000+ LMN never clips)
             var lumenChip = CreateSlicedPanel(statusCard.transform, "LumenChip",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(450f, -52f), new Vector2(-16f, -12f),
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(454f, -52f), new Vector2(-14f, -12f),
                 FallbackSprite(cardGold, panelGold));
             CreateIcon(lumenChip.transform, "CoinIcon", FallbackSprite(iconCoin, lumenIcon),
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, -14f), new Vector2(38f, 14f));
             lumenText = CreateTmpText(lumenChip.transform, "LumenText", "50.00 LMN", LootopiaTextStyle.Subheading, 21f, InkDark, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(44f, 0f), new Vector2(-10f, 0f));
+                Vector2.zero, Vector2.one, new Vector2(44f, 0f), new Vector2(-12f, 0f));
+            lumenText.textWrappingMode = TextWrappingModes.NoWrap;
+            lumenText.enableAutoSizing = true;
+            lumenText.fontSizeMin = 14f;
+            lumenText.fontSizeMax = 21f;
 
-            // Portfolio & Net Worth strip
+            // Portfolio & Net Worth strip (auto-sized so long P/L & Net Worth values stay crisp)
             var portStrip = CreateSlicedPanel(statusCard.transform, "PortfolioStrip",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(16f, 10f), new Vector2(-16f, 42f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 10f), new Vector2(-14f, 42f),
                 FallbackSprite(cardPeach, panelPeach));
-            portfolioText = CreateTmpText(portStrip.transform, "PortfolioText", "Portofolio: 0.00 LMN", LootopiaTextStyle.Caption, 18f, InkDark, TextAlignmentOptions.MidlineLeft,
+            portfolioText = CreateTmpText(portStrip.transform, "PortfolioText", "Portofolio: 0.00 LMN", LootopiaTextStyle.Caption, 17.5f, InkDark, TextAlignmentOptions.MidlineLeft,
                 Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-12f, 0f));
+            portfolioText.textWrappingMode = TextWrappingModes.NoWrap;
+            portfolioText.enableAutoSizing = true;
+            portfolioText.fontSizeMin = 12.5f;
+            portfolioText.fontSizeMax = 17.5f;
 
             // --- SKILL HUD BAR (Below StatusCard, non-overlapping with HP bar, ToastBanner, or gameplay road) ---
             BuildSkillHudBar(hudRoot.transform);
@@ -1538,35 +1550,37 @@ namespace Lootopia
 
         private void BuildSkillHudBar(Transform hudRoot)
         {
+            // Aligned pixel-for-pixel with StatusCard (x: 18..748 = 730px wide), uniform 90px height, 10px gaps
             var bar = new GameObject("SkillHudBar");
             bar.transform.SetParent(hudRoot, false);
             var brt = bar.AddComponent<RectTransform>();
             brt.anchorMin = new Vector2(0f, 1f);
             brt.anchorMax = new Vector2(0f, 1f);
-            brt.offsetMin = new Vector2(18f, -206f);
-            brt.offsetMax = new Vector2(648f, -120f);
+            brt.offsetMin = new Vector2(18f, -212f);
+            brt.offsetMax = new Vector2(748f, -122f);
 
+            // Card 1: DASH (width 250px, x: 0..250)
             var dashCard = CreateSkillHudCard(
                 bar.transform, "SkillSlot_Dash", "DASH", "Left Shift",
                 iconSkillDash != null ? iconSkillDash : BuildFallbackSkillIcon(true),
                 FallbackSprite(panelCyan, panelSprite),
-                0f, 238f,
+                0f, 250f, keyBadgeWidth: 86f, reserveTopRight: true,
                 out dashSlotBg, out dashIconImage, out dashCooldownOverlay, out dashCountdownText, out dashStatusText,
                 out dashKeyBadgeText, out dashKeyPadIcon);
 
-            // Charge counter ("3/3") in top-right of Dash card
+            // Charge counter ("3/3") in top-right of Dash card (clear of title)
             dashChargeCountText = CreateTmpText(dashCard.transform, "DashChargeCount", "3/3",
                 LootopiaTextStyle.Subheading, 15.5f, InkDark, TextAlignmentOptions.MidlineRight,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(140f, -32f), new Vector2(-10f, -6f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(160f, -32f), new Vector2(-12f, -6f));
             dashChargeCountText.textWrappingMode = TextWrappingModes.NoWrap;
 
-            // 3 discrete charge indicator pips (● ● ●) between title and key row
+            // 3 discrete charge indicator pips (● ● ●) evenly spaced between title and key row
             for (int i = 0; i < dashChargePips.Length; i++)
             {
-                float px = 74f + i * 50f;
+                float px = 74f + i * 54f;
                 var pipBg = CreateSolidPanel(dashCard.transform, $"DashChargePipFrame_{i}",
                     new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(px, -48f), new Vector2(px + 44f, -34f),
+                    new Vector2(px, -49f), new Vector2(px + 48f, -36f),
                     InkDark);
                 var pipFill = CreateSolidPanel(pipBg.transform, $"DashChargePip_{i}",
                     Vector2.zero, Vector2.one,
@@ -1575,53 +1589,56 @@ namespace Lootopia
                 dashChargePips[i] = pipFill.GetComponent<Image>();
             }
 
+            // Card 2: POWER STRIKE (width 240px, x: 260..500 — full title & status never clip)
             CreateSkillHudCard(
                 bar.transform, "SkillSlot_PowerStrike", "POWER STRIKE", "Q",
                 iconSkillPowerStrike != null ? iconSkillPowerStrike : BuildFallbackSkillIcon(false),
                 FallbackSprite(panelGold, panelSprite),
-                246f, 446f,
+                260f, 500f, keyBadgeWidth: 52f, reserveTopRight: false,
                 out powerSlotBg, out powerIconImage, out powerCooldownOverlay, out powerCountdownText, out powerStatusText,
                 out powerKeyBadgeText, out powerKeyPadIcon);
 
+            // Card 3: PARRY (width 220px, x: 510..730 — full title, [E], & status never clip)
             CreateSkillHudCard(
                 bar.transform, "SkillSlot_Parry", "PARRY", "E",
                 BuildParryShieldIcon(),
                 LootopiaUIDesignSystem.WindowCream,
-                454f, 630f,
+                510f, 730f, keyBadgeWidth: 52f, reserveTopRight: false,
                 out parrySlotBg, out parryIconImage, out parryCooldownOverlay, out parryCountdownText, out parryStatusText,
                 out parryKeyBadgeText, out parryKeyPadIcon);
 
-            // Compact Dungeon Milestone pill beneath skill bar (keeps entire combat lane clear!)
+            // Bottom HUD Row: Dungeon Progress Pill & Potion/Tier Chip (aligned x: 18..748, clean 10px gap, zero overlap)
             var progPill = CreateSlicedPanel(hudRoot, "DungeonProgressPill",
                 new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(18f, -244f), new Vector2(464f, -212f),
+                new Vector2(18f, -254f), new Vector2(496f, -220f),
                 FallbackSprite(panelNavy, panelSprite));
+            LootopiaUIDesignSystem.AddWindowShadow(progPill);
             dungeonProgressText = CreateTmpText(progPill.transform, "ProgressText", "Dungeon: D1 0/2 • D2 0/2 • Boss 0/1",
-                LootopiaTextStyle.Caption, 14.5f, InkLight, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(10f, 2f), new Vector2(-10f, -2f));
+                LootopiaTextStyle.Caption, 15f, InkLight, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(14f, 3f), new Vector2(-14f, -3f));
             dungeonProgressText.textWrappingMode = TextWrappingModes.NoWrap;
             dungeonProgressText.enableAutoSizing = true;
-            dungeonProgressText.fontSizeMin = 11.5f;
-            dungeonProgressText.fontSizeMax = 14.5f;
+            dungeonProgressText.fontSizeMin = 12f;
+            dungeonProgressText.fontSizeMax = 15f;
 
-            // Compact Potion & Weapon Tier chip next to Dungeon pill
             var potPill = CreateSlicedPanel(hudRoot, "PotionHudChip",
                 new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(474f, -244f), new Vector2(692f, -212f),
+                new Vector2(506f, -254f), new Vector2(748f, -220f),
                 FallbackSprite(panelTeal, panelNavy));
+            LootopiaUIDesignSystem.AddWindowShadow(potPill);
             potionHudText = CreateTmpText(potPill.transform, "PotionText", "[R] Potion: 0/5  |  Tier 0",
-                LootopiaTextStyle.Caption, 14.5f, InkLight, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(8f, 2f), new Vector2(-8f, -2f));
+                LootopiaTextStyle.Caption, 15f, InkLight, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(12f, 3f), new Vector2(-12f, -3f));
             potionHudText.textWrappingMode = TextWrappingModes.NoWrap;
             potionHudText.enableAutoSizing = true;
-            potionHudText.fontSizeMin = 11.5f;
-            potionHudText.fontSizeMax = 14.5f;
+            potionHudText.fontSizeMin = 12f;
+            potionHudText.fontSizeMax = 15f;
         }
 
         private GameObject CreateSkillHudCard(
             Transform parent, string objectName, string skillTitle, string keyLabel,
             Sprite skillIcon, Sprite readyCardSprite,
-            float xMin, float xMax,
+            float xMin, float xMax, float keyBadgeWidth, bool reserveTopRight,
             out Image cardBg, out Image iconImg, out Image cooldownOverlay,
             out TextMeshProUGUI countdownTmp, out TextMeshProUGUI statusTmp,
             out TextMeshProUGUI keyBadgeTmp, out Image keyBadgePadIcon)
@@ -1630,6 +1647,7 @@ namespace Lootopia
                 new Vector2(0f, 0f), new Vector2(0f, 1f),
                 new Vector2(xMin, 0f), new Vector2(xMax, 0f),
                 readyCardSprite);
+            LootopiaUIDesignSystem.AddWindowShadow(card);
             cardBg = card.GetComponent<Image>();
 
             var iconFrame = CreateSlicedPanel(card.transform, "IconFrame",
@@ -1663,33 +1681,38 @@ namespace Lootopia
                 Vector2.zero, Vector2.one, new Vector2(2f, 2f), new Vector2(-2f, -2f));
             countdownTmp.raycastTarget = false;
 
+            float titleRightPad = reserveTopRight ? -54f : -12f;
             var titleTmp = CreateTmpText(card.transform, "SkillName", skillTitle,
-                LootopiaTextStyle.Subheading, 15.5f, InkDark, TextAlignmentOptions.MidlineLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(74f, -32f), new Vector2(-52f, -6f));
+                LootopiaTextStyle.Subheading, 16f, InkDark, TextAlignmentOptions.MidlineLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(74f, -34f), new Vector2(titleRightPad, -8f));
             titleTmp.textWrappingMode = TextWrappingModes.NoWrap;
             titleTmp.enableAutoSizing = true;
-            titleTmp.fontSizeMin = 12f;
-            titleTmp.fontSizeMax = 15.5f;
+            titleTmp.fontSizeMin = 12.5f;
+            titleTmp.fontSizeMax = 16f;
 
+            float keyRight = 74f + Mathf.Max(44f, keyBadgeWidth);
             var keyBadge = CreateSlicedPanel(card.transform, "KeyBadge",
                 new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(74f, 8f), new Vector2(144f, 34f),
+                new Vector2(74f, 9f), new Vector2(keyRight, 35f),
                 FallbackSprite(panelNavy, panelSprite));
             keyBadgePadIcon = CreateIcon(keyBadge.transform, "PadIcon", null,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(5f, -10f), new Vector2(25f, 10f));
             keyBadgePadIcon.gameObject.SetActive(false);
             keyBadgeTmp = CreateTmpText(keyBadge.transform, "KeyText", keyLabel,
                 LootopiaTextStyle.Button, 13.5f, InkLight, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(4f, 2f), new Vector2(-4f, -2f));
+                Vector2.zero, Vector2.one, new Vector2(6f, 2f), new Vector2(-6f, -2f));
             keyBadgeTmp.textWrappingMode = TextWrappingModes.NoWrap;
             keyBadgeTmp.enableAutoSizing = true;
-            keyBadgeTmp.fontSizeMin = 10f;
+            keyBadgeTmp.fontSizeMin = 10.5f;
             keyBadgeTmp.fontSizeMax = 13.5f;
 
             statusTmp = CreateTmpText(card.transform, "ReadyStatus", "SIAP",
                 LootopiaTextStyle.Button, 14.5f, ProfitGreen, TextAlignmentOptions.MidlineRight,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(144f, 8f), new Vector2(-10f, 34f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(keyRight + 6f, 9f), new Vector2(-12f, 35f));
             statusTmp.textWrappingMode = TextWrappingModes.NoWrap;
+            statusTmp.enableAutoSizing = true;
+            statusTmp.fontSizeMin = 11f;
+            statusTmp.fontSizeMax = 14.5f;
             return card;
         }
 
