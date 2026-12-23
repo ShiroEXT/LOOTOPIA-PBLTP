@@ -108,7 +108,14 @@ namespace Lootopia
         private void RefreshPromptText()
         {
             if (promptTmp == null) return;
-            promptTmp.text = LootopiaLocalization.Format("boss_gate_prompt", LootopiaRules.BossSealCostLumen);
+            var gsm = GameStateManager.Instance;
+            bool hasKey = gsm != null && gsm.HasDragonsealKey;
+            promptTmp.text = hasKey
+                ? LootopiaLocalization.Get("boss_gate_prompt_use_key")
+                : LootopiaLocalization.Format("boss_gate_prompt_need_key", LootopiaRules.BossSealCostLumen);
+            promptTmp.color = hasKey
+                ? new Color(0.55f, 1f, 0.78f, 1f)
+                : new Color(1f, 0.92f, 0.56f, 1f);
         }
 
         public void RefreshGateState()
@@ -161,7 +168,14 @@ namespace Lootopia
             if (inRange && dist <= 1.55f && Time.unscaledTime - lastBumpNotifyTime > 3.5f)
             {
                 lastBumpNotifyTime = Time.unscaledTime;
-                gsm?.UIState?.Notify(LootopiaLocalization.Format("boss_gate_locked_hint", LootopiaRules.BossSealCostLumen));
+                if (gsm != null && gsm.HasDragonsealKey)
+                {
+                    gsm.UIState?.Notify(LootopiaLocalization.Get("boss_gate_has_key_hint"));
+                }
+                else
+                {
+                    gsm?.UIState?.Notify(LootopiaLocalization.Format("boss_gate_need_key", LootopiaRules.BossSealCostLumen));
+                }
             }
 
             if (inRange && interactAction != null && interactAction.WasPressedThisFrame())
@@ -169,7 +183,17 @@ namespace Lootopia
                 LastGateInteractFrame = Time.frameCount;
                 LootopiaInputManager.Instance?.SuppressGameplayInputBriefly(0.14f);
                 gsm?.Sfx?.Play(SfxType.UiClick);
-                gsm?.UIState?.OpenPanel(UIPanelType.BossGate);
+                if (gsm != null && gsm.HasDragonsealKey)
+                {
+                    if (gsm.TryUnlockBossArenaWithKey(out _))
+                    {
+                        RefreshGateState();
+                    }
+                }
+                else
+                {
+                    gsm?.UIState?.Notify(LootopiaLocalization.Format("boss_gate_need_key", LootopiaRules.BossSealCostLumen), true);
+                }
             }
         }
     }

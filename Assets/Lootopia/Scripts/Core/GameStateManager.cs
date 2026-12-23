@@ -51,6 +51,7 @@ namespace Lootopia
         private float totalLumenSpent;
         private int weaponTier;
         private int healthPotions;
+        // Legacy PlayerPrefs keys cleaned up so old runs can never leak into a new run
         private const string PrefBossArenaUnlocked = "Lootopia_BossArenaUnlocked";
         private const string PrefBossSpawned = "Lootopia_BossSpawned";
         private const string PrefBossFightActive = "Lootopia_BossFightActive";
@@ -58,6 +59,8 @@ namespace Lootopia
         private const string PrefDragonBloodAwarded = "Lootopia_DragonBloodAwarded";
         private const string PrefBossEv6Triggered = "Lootopia_BossEv6Triggered";
 
+        // Run-scoped state (strictly reset every new run; never persisted across runs)
+        private bool hasDragonsealKey;
         private bool bossSealUnlocked;
         private bool bossHasSpawned;
         private bool bossFightActive;
@@ -154,7 +157,8 @@ namespace Lootopia
 
             Wallet.OnBalanceChanged += HandleWalletBalanceChanged;
 
-            LoadBossPersistence();
+            ClearLegacyBossPlayerPrefs();
+            ResetRunBossState(syncEntities: false);
 
             Sfx = GetComponent<SoundEffectsManager>();
             if (Sfx == null)
@@ -200,6 +204,7 @@ namespace Lootopia
             }
         }
 
+        public bool HasDragonsealKey => hasDragonsealKey;
         public bool BossArenaUnlocked => bossSealUnlocked;
         public bool BossHasSpawned => bossHasSpawned;
         public bool BossFightActive => bossFightActive;
@@ -207,36 +212,28 @@ namespace Lootopia
         public bool DragonBloodAwarded => dragonBloodAwarded;
         public bool BossEv6Triggered => bossEv6Triggered;
 
-        public void LoadBossPersistence()
+        private static void ClearLegacyBossPlayerPrefs()
         {
-            bossSealUnlocked = PlayerPrefs.GetInt(PrefBossArenaUnlocked, 0) == 1;
-            bossHasSpawned = PlayerPrefs.GetInt(PrefBossSpawned, 0) == 1;
-            bossFightActive = PlayerPrefs.GetInt(PrefBossFightActive, 0) == 1;
-            bossPermanentlyDefeated = PlayerPrefs.GetInt(PrefBossDefeated, 0) == 1;
-            dragonBloodAwarded = PlayerPrefs.GetInt(PrefDragonBloodAwarded, 0) == 1;
-            bossEv6Triggered = PlayerPrefs.GetInt(PrefBossEv6Triggered, 0) == 1;
-            if (bossPermanentlyDefeated)
+            bool changed = false;
+            string[] legacyKeys =
             {
-                bossFightActive = false;
-                bossRewardClaimed = true;
-                if (bossKills < LootopiaRules.FinalBossKillsRequired)
-                    bossKills = LootopiaRules.FinalBossKillsRequired;
+                PrefBossArenaUnlocked, PrefBossSpawned, PrefBossFightActive,
+                PrefBossDefeated, PrefDragonBloodAwarded, PrefBossEv6Triggered
+            };
+            for (int i = 0; i < legacyKeys.Length; i++)
+            {
+                if (PlayerPrefs.HasKey(legacyKeys[i]))
+                {
+                    PlayerPrefs.DeleteKey(legacyKeys[i]);
+                    changed = true;
+                }
             }
+            if (changed) PlayerPrefs.Save();
         }
 
-        public void SaveBossPersistence()
+        public void ResetRunBossState(bool syncEntities = true)
         {
-            PlayerPrefs.SetInt(PrefBossArenaUnlocked, bossSealUnlocked ? 1 : 0);
-            PlayerPrefs.SetInt(PrefBossSpawned, bossHasSpawned ? 1 : 0);
-            PlayerPrefs.SetInt(PrefBossFightActive, bossFightActive ? 1 : 0);
-            PlayerPrefs.SetInt(PrefBossDefeated, bossPermanentlyDefeated ? 1 : 0);
-            PlayerPrefs.SetInt(PrefDragonBloodAwarded, dragonBloodAwarded ? 1 : 0);
-            PlayerPrefs.SetInt(PrefBossEv6Triggered, bossEv6Triggered ? 1 : 0);
-            PlayerPrefs.Save();
-        }
-
-        public void ResetBossPersistence()
-        {
+            hasDragonsealKey = false;
             bossSealUnlocked = false;
             bossHasSpawned = false;
             bossFightActive = false;
@@ -245,16 +242,18 @@ namespace Lootopia
             bossEv6Triggered = false;
             bossRewardClaimed = false;
             BossPhaseActive = false;
-            SaveBossPersistence();
-            SyncBossEntitiesToState();
-            OnProgressionChanged?.Invoke();
+            IsPlayerInBossArena = false;
+            if (syncEntities)
+            {
+                SyncBossEntitiesToState();
+                OnProgressionChanged?.Invoke();
+            }
         }
 
         public void MarkDragonBloodAwarded()
         {
             if (dragonBloodAwarded) return;
             dragonBloodAwarded = true;
-            SaveBossPersistence();
         }
 
         public void SyncBossEntitiesToState()
@@ -275,7 +274,7 @@ namespace Lootopia
             if (cachedPlayer == null) return;
             float px = cachedPlayer.transform.position.x;
 
-            // Hard safety guard: never allow entry into Boss Arena without Boss Arena Key
+            // Hard safety guard: never allow entry into Boss Arena without unlocking via Dragonseal Key
             if (!bossSealUnlocked && px >= LootopiaRules.BossArenaMinX - 0.5f)
             {
                 Vector3 clamped = new Vector3(LootopiaRules.BossArenaMinX - 1.3f, cachedPlayer.transform.position.y, cachedPlayer.transform.position.z);
@@ -297,7 +296,6 @@ namespace Lootopia
                     bossHasSpawned = true;
                     bossFightActive = true;
                     BossPhaseActive = true;
-                    SaveBossPersistence();
                     ActivateOneTimeBossEncounter();
                 }
             }
@@ -462,9 +460,8 @@ namespace Lootopia
             dungeon1EventTriggered = false;
             dungeon2EventTriggered = false;
             notifiedBossSealReady = false;
-            BossPhaseActive = false;
             IsTransitioningToBoss = false;
-            LoadBossPersistence();
+            ResetRunBossState(syncEntities: true);
             marketTimer = 0f;
             lastSellUnscaledTime = -10f;
             lastSinkUnscaledTime = -10f;
@@ -550,7 +547,6 @@ namespace Lootopia
                     bossEv6Triggered = true;
                     Market?.NotifyGameplayEvent("ev_6_head", 0.07f, 0.16f, "ev_6_note", 0f, lstUnchanged: true);
                 }
-                SaveBossPersistence();
             }
             else if (homeX >= LootopiaRules.Zone1EndX || type == EnemyType.Damin || type == EnemyType.Goblin)
             {
@@ -727,6 +723,11 @@ namespace Lootopia
             return true;
         }
 
+        public bool TryBuyDragonsealKey(out string message)
+        {
+            return TryBuyBossSeal(out message);
+        }
+
         public bool TryBuyBossArenaKey(out string message)
         {
             return TryBuyBossSeal(out message);
@@ -747,12 +748,17 @@ namespace Lootopia
             }
             if (bossSealUnlocked)
             {
-                message = LootopiaLocalization.Get("sink_seal_owned");
+                message = LootopiaLocalization.Get("shop_key_already_unlocked");
+                return false;
+            }
+            if (hasDragonsealKey)
+            {
+                message = LootopiaLocalization.Get("shop_key_owned_msg");
                 return false;
             }
 
             float cost = LootopiaRules.BossSealCostLumen;
-            if (!Wallet.SpendLumen(cost, "BOSS ARENA KEY", "Boss Arena Key"))
+            if (!Wallet.SpendLumen(cost, "SHOP BUY", "Dragonseal Key"))
             {
                 message = LootopiaLocalization.Format("tx_insufficient_bal", cost);
                 UIState?.Notify(message, true);
@@ -761,8 +767,37 @@ namespace Lootopia
 
             lastSinkUnscaledTime = Time.unscaledTime;
             totalLumenSpent += cost;
+            hasDragonsealKey = true;
+            Sfx?.Play(SfxType.CryptoTrade, 1f);
+            message = LootopiaLocalization.Get("shop_key_bought");
+            UIState?.Notify(message);
+            OnProgressionChanged?.Invoke();
+            return true;
+        }
+
+        public bool TryUnlockBossArenaWithKey(out string message)
+        {
+            message = "";
+            if (CurrentState != GameState.Playing || IsTransitioningToBoss)
+            {
+                message = LootopiaLocalization.Get("tx_blocked");
+                return false;
+            }
+            if (bossSealUnlocked)
+            {
+                message = LootopiaLocalization.Get("shop_key_already_unlocked");
+                return false;
+            }
+            if (!hasDragonsealKey)
+            {
+                message = LootopiaLocalization.Format("boss_gate_need_key", LootopiaRules.BossSealCostLumen);
+                UIState?.Notify(message, true);
+                return false;
+            }
+
+            // Consume Dragonseal Key strictly ONCE only upon successful gate unlock
+            hasDragonsealKey = false;
             bossSealUnlocked = true;
-            SaveBossPersistence();
             Sfx?.Play(SfxType.CryptoTrade, 1f);
             message = LootopiaLocalization.Get("boss_gate_unlocked");
             UIState?.Notify(message);
