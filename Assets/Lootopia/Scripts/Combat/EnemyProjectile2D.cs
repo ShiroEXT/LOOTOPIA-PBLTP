@@ -71,6 +71,16 @@ namespace Lootopia
 
             transform.position += new Vector3(directionX * speed * dt, 0f, 0f);
 
+            // Enforce Arena boundary on projectiles: normal monster shots cannot enter Boss Arena, Boss shots cannot exit Boss Arena
+            if ((!isBossAttack && transform.position.x >= LootopiaRules.BossArenaMinX) ||
+                (isBossAttack && transform.position.x < LootopiaRules.BossArenaMinX))
+            {
+                hasHit = true;
+                VfxFactory.SpawnBurst(transform.position, new Color(1f, 0.55f, 0.28f, 1f), 6, 3.2f);
+                Destroy(gameObject);
+                return;
+            }
+
             if (frames != null && frames.Length > 0 && sr != null)
             {
                 int idx = Mathf.FloorToInt(elapsed * animFps) % frames.Length;

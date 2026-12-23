@@ -102,9 +102,12 @@ namespace Lootopia
         public const int MaxHealthPotionsHeld = 5;
 
         public const float BossSealCostLumen = 150f;
-        public const float BossArenaMinX = 121f;
-        public const float BossArenaMaxX = 160f;
+        public const float MonsterArenaMaxX = 121.0f;
+        public const float BossArenaMinX = 123.0f;
+        public const float BossArenaExitX = 122.0f;
+        public const float BossArenaMaxX = 160.0f;
         public static readonly Vector3 DefaultBossSpawnPos = new Vector3(126.5f, -0.50f, 0f);
+        public static bool IsInBossArena(float x) => x >= BossArenaMinX;
 
         public const float CryptoTransactionFeeRate = 0.02f; // 2% fee on buy & sell
         public const float ManualMarketTickCooldownSeconds = 4.0f;

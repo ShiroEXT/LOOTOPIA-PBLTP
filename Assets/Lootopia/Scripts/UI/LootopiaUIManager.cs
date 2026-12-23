@@ -1482,6 +1482,7 @@ namespace Lootopia
         private void UpdateBossHudBar()
         {
             if (bossHudBar == null) return;
+            bool inBossArena = gsm != null && gsm.IsPlayerInBossArena;
             EnemyController2D activeBoss = null;
             float soonestRespawn = float.MaxValue;
             var enemies = FindObjectsByType<EnemyController2D>(FindObjectsSortMode.None);
@@ -1512,7 +1513,8 @@ namespace Lootopia
                 }
             }
 
-            if (activeBoss == null)
+            // Strictly hide Dragon Boss Health Bar whenever Julian is outside Boss Arena (Monster Arena)
+            if (!inBossArena || activeBoss == null)
             {
                 if (bossHudBar.activeSelf) bossHudBar.SetActive(false);
                 return;

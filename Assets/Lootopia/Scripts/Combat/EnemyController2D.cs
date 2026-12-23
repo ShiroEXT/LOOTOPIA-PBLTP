@@ -239,12 +239,14 @@ namespace Lootopia
             if (knockbackTimer > 0f)
             {
                 knockbackTimer = Mathf.Max(0f, knockbackTimer - Time.fixedDeltaTime);
+                EnforceArenaBounds();
                 return;
             }
 
             if (isSpecialActionRunning)
             {
                 rb.linearVelocity = isFlying ? Vector2.zero : new Vector2(0f, rb.linearVelocity.y);
+                EnforceArenaBounds();
                 return;
             }
 
@@ -253,8 +255,16 @@ namespace Lootopia
 
             if (playerTransform != null)
             {
+                bool playerInBossArena = GameStateManager.Instance != null
+                    ? GameStateManager.Instance.IsPlayerInBossArena
+                    : LootopiaRules.IsInBossArena(playerTransform.position.x);
+                bool canEngagePlayer = IsBoss ? playerInBossArena : !playerInBossArena;
                 float dist = Vector2.Distance(transform.position, playerTransform.position);
-                if (enemyType == EnemyType.Slime)
+                if (!canEngagePlayer)
+                {
+                    // Strictly separate Monster Arena vs Boss Arena aggro & attacks
+                }
+                else if (enemyType == EnemyType.Slime)
                 {
                     if (dist <= 1.75f)
                     {
@@ -337,7 +347,50 @@ namespace Lootopia
                 rb.linearVelocity = new Vector2(dirX * moveSpeed, vy);
             }
 
+            EnforceArenaBounds();
             SetFacingDirection(Mathf.Abs(rb.linearVelocity.x) > 0.05f ? rb.linearVelocity.x : dirX);
+        }
+
+        private void EnforceArenaBounds()
+        {
+            if (IsDead || rb == null) return;
+            if (!IsBoss)
+            {
+                if (transform.position.x >= LootopiaRules.MonsterArenaMaxX && rb.linearVelocity.x > 0f)
+                {
+                    rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    patrolDir = -1;
+                }
+                if (transform.position.x > LootopiaRules.MonsterArenaMaxX)
+                {
+                    Vector3 p = transform.position;
+                    p.x = LootopiaRules.MonsterArenaMaxX;
+                    transform.position = p;
+                    rb.position = p;
+                }
+            }
+            else
+            {
+                float bossMin = LootopiaRules.BossArenaMinX + 1.5f;
+                float bossMax = LootopiaRules.BossArenaMaxX - 1.5f;
+                if (transform.position.x <= bossMin && rb.linearVelocity.x < 0f)
+                {
+                    rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    patrolDir = 1;
+                }
+                else if (transform.position.x >= bossMax && rb.linearVelocity.x > 0f)
+                {
+                    rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                    patrolDir = -1;
+                }
+                if (transform.position.x < bossMin || transform.position.x > bossMax)
+                {
+                    Vector3 p = transform.position;
+                    p.x = Mathf.Clamp(p.x, bossMin, bossMax);
+                    transform.position = p;
+                    rb.position = p;
+                }
+            }
         }
 
         private void OnCollisionStay2D(Collision2D collision)

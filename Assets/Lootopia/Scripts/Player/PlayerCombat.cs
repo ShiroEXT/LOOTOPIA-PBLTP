@@ -664,6 +664,13 @@ namespace Lootopia
             return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 20f);
         }
 
+        public void CancelParryOnly()
+        {
+            parryActiveTimer = 0f;
+            if (parryShieldVisual != null) parryShieldVisual.SetActive(false);
+            spriteAnimator?.CancelParryAnimation();
+        }
+
         public void CancelActiveSkills(bool resetCooldowns)
         {
             parryActiveTimer = 0f;
