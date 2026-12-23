@@ -2140,6 +2140,7 @@ namespace Lootopia.Editor
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Attack", 110f, new Vector2(0.50f, 41f / 640f), 1024);
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Hurt", 110f, new Vector2(0.50f, 41f / 640f), 1024);
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Death", 110f, new Vector2(0.50f, 41f / 640f), 1024);
+            ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/DeathExplosion", 30f, new Vector2(0.50f, 137f / 384f), 512);
             ConfigurePlayerSpriteFolder($"{monRoot}/Dragon/Fireball", 180f, new Vector2(0.50f, 0.50f), 512);
 
             // 3. Configure Damin & Goblin .aseprite importers (Goblin PPU=10 -> 2x scale ~2.50u tall)
@@ -2166,7 +2167,8 @@ namespace Lootopia.Editor
             Sprite[] dragonAtk = LoadIndexedSprites($"{monRoot}/Dragon/Attack/dragon_attack_", 6);
             Sprite[] dragonFire = LoadIndexedSprites($"{monRoot}/Dragon/Fireball/dragon_fireball_", 10);
             Sprite[] dragonHurt = LoadIndexedSprites($"{monRoot}/Dragon/Hurt/dragon_hurt_", 4);
-            Sprite[] dragonDeath = LoadIndexedSprites($"{monRoot}/Dragon/Death/dragon_death_", 6);
+            Sprite[] dragonDeathExp = LoadIndexedSprites($"{monRoot}/Dragon/DeathExplosion/dragon_death_exp_", 14);
+            Sprite[] dragonDeath = dragonDeathExp.Length >= 14 ? dragonDeathExp : LoadIndexedSprites($"{monRoot}/Dragon/Death/dragon_death_", 6);
 
             Sprite[] daminIdle = LoadAsepriteSprites($"{monRoot}/Damin/damin_idle.aseprite");
             Sprite[] daminMove = LoadAsepriteSprites($"{monRoot}/Damin/damin_move.aseprite");

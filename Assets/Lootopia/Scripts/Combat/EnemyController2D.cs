@@ -52,6 +52,19 @@ namespace Lootopia
         public bool HasNewAnimationSet => (idleFrames != null && idleFrames.Length > 0) || (attackFrames != null && attackFrames.Length > 0);
         public bool HasProjectileArt => projectileFrames != null && projectileFrames.Length > 0;
 
+        [Header("Boss Death Explosion (Dragon_Death.gif 14-Frame Sequence)")]
+        [SerializeField] private int bossDeathExplosionDamage = LootopiaRules.BossDeathExplosionDamage;
+        [SerializeField] private float bossDeathExplosionRadius = LootopiaRules.BossDeathExplosionRadius;
+        [SerializeField] private float bossDeathExplosionCenterOffsetY = 1.85f;
+        [SerializeField] private int bossDeathExplosionImpactFrame = LootopiaRules.BossDeathExplosionImpactFrame;
+
+        private static readonly float[] BossDeathFrameDurations =
+        {
+            0.15f, 0.16f, 0.17f, 0.17f, 0.17f, 0.18f, // Frames 0-5: 1.00s dying telegraph
+            0.05f,                                     // Frame 6: ignition flash
+            0.06f, 0.07f, 0.07f, 0.08f, 0.09f, 0.10f, 0.12f // Frames 7-13: explosion impact & smoke
+        };
+
         public EnemyType Type => enemyType;
         public bool IsBoss => enemyType == EnemyType.Dragon;
         public int ConfiguredContactDamage => contactDamage;
@@ -69,6 +82,10 @@ namespace Lootopia
         public bool IsRespawning { get; private set; }
         public float RespawnCountdownRemaining { get; private set; }
         public int DeathCycleCount { get; private set; }
+        public bool IsDeathExplosionActive { get; private set; }
+        public bool DeathExplosionDetonatedThisCycle { get; private set; }
+        public float BossDeathExplosionRadius => bossDeathExplosionRadius;
+        public Vector2 BossDeathExplosionCenter => (Vector2)transform.position + new Vector2(0f, bossDeathExplosionCenterOffsetY);
         public bool BossHealthBarVisible { get; private set; } = true;
         public BossAttackType LastBossAttack { get; private set; } = BossAttackType.None;
         public int FlameAoECount { get; private set; }
@@ -165,6 +182,8 @@ namespace Lootopia
             deathRespawnRoutine = null;
             IsRespawning = false;
             RespawnCountdownRemaining = 0f;
+            IsDeathExplosionActive = false;
+            DeathExplosionDetonatedThisCycle = false;
             if (initialScale != Vector3.zero) transform.localScale = initialScale;
             if (sr != null && !IsDead) sr.color = Color.white;
             HideBossTelegraph();
@@ -477,6 +496,87 @@ namespace Lootopia
         private IEnumerator DeathAndRespawnRoutine()
         {
             isAttackAnimActive = false;
+            DeathExplosionDetonatedThisCycle = false;
+
+            if (IsBoss)
+            {
+                // Start 45s respawn countdown immediately upon Boss death so total cycle is strictly 45.0s
+                IsRespawning = true;
+                RespawnCountdownRemaining = LootopiaRules.BossRespawnDelaySeconds;
+                IsDeathExplosionActive = true;
+
+                if (sr != null && deathFrames != null && deathFrames.Length > 0)
+                {
+                    int impactFrame = Mathf.Clamp(bossDeathExplosionImpactFrame, 0, deathFrames.Length - 1);
+
+                    // Show ground blast warning telegraph during dying windup frames (0..impactFrame-1)
+                    if (bossTelegraphZone != null && bossTelegraphSr != null)
+                    {
+                        bossTelegraphZone.SetActive(true);
+                        bossTelegraphZone.transform.localPosition = new Vector3(0f, 0.20f, 0f);
+                        bossTelegraphZone.transform.localScale = new Vector3(bossDeathExplosionRadius * 2f, 0.44f, 1f);
+                    }
+
+                    for (int i = 0; i < deathFrames.Length; i++)
+                    {
+                        if (deathFrames[i] != null) sr.sprite = deathFrames[i];
+                        if (i == impactFrame && !DeathExplosionDetonatedThisCycle)
+                        {
+                            HideBossTelegraph();
+                            if (sr != null) sr.color = Color.white;
+                            TriggerBossDeathExplosionImpact();
+                        }
+
+                        float frameDur = i < BossDeathFrameDurations.Length ? BossDeathFrameDurations[i] : (1f / Mathf.Max(4f, deathFps));
+                        float elapsed = 0f;
+                        while (elapsed < frameDur)
+                        {
+                            bool menuBlocked = GameStateManager.Instance != null && GameStateManager.Instance.UIState != null && GameStateManager.Instance.UIState.IsGameplayInputBlocked;
+                            if (!menuBlocked)
+                            {
+                                float dt = Time.deltaTime;
+                                elapsed += dt;
+                                RespawnCountdownRemaining = Mathf.Max(0f, RespawnCountdownRemaining - dt);
+                                if (i < impactFrame && bossTelegraphSr != null)
+                                {
+                                    float pulse = 0.45f + Mathf.Abs(Mathf.Sin(Time.time * 22f)) * 0.50f;
+                                    bossTelegraphSr.color = new Color(1f, 0.25f, 0.22f, pulse);
+                                    if (sr != null) sr.color = Color.Lerp(Color.white, new Color(1f, 0.58f, 0.35f, 1f), pulse);
+                                }
+                            }
+                            yield return null;
+                        }
+                    }
+                    HideBossTelegraph();
+                    sr.color = Color.white;
+                    sr.enabled = false;
+                }
+                else
+                {
+                    if (sr != null) sr.enabled = false;
+                    if (!DeathExplosionDetonatedThisCycle) TriggerBossDeathExplosionImpact();
+                }
+
+                IsDeathExplosionActive = false;
+
+                // Wait out remaining 45s countdown (guaranteed explosion finished before Boss can respawn)
+                while (RespawnCountdownRemaining > 0f)
+                {
+                    if (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked)
+                    {
+                        RespawnCountdownRemaining = Mathf.Max(0f, RespawnCountdownRemaining - Time.deltaTime);
+                    }
+                    yield return null;
+                }
+
+                IsRespawning = false;
+                RespawnCountdownRemaining = 0f;
+                respawnsUsed++;
+                RespawnBossCleanly();
+                deathRespawnRoutine = null;
+                yield break;
+            }
+
             if (sr != null)
             {
                 if (deathFrames != null && deathFrames.Length > 0)
@@ -509,31 +609,39 @@ namespace Lootopia
                 }
             }
 
-            if (IsBoss)
-            {
-                // Dragon Boss respawns automatically after exactly 45 seconds (pauses cleanly when gameplay is blocked)
-                IsRespawning = true;
-                RespawnCountdownRemaining = LootopiaRules.BossRespawnDelaySeconds;
-                while (RespawnCountdownRemaining > 0f)
-                {
-                    if (GameStateManager.Instance == null || !GameStateManager.Instance.IsGameplayBlocked)
-                    {
-                        RespawnCountdownRemaining = Mathf.Max(0f, RespawnCountdownRemaining - Time.deltaTime);
-                    }
-                    yield return null;
-                }
-                IsRespawning = false;
-                RespawnCountdownRemaining = 0f;
-                respawnsUsed++;
-                RespawnBossCleanly();
-            }
-            else if (respawnDelay > 0f && respawnsUsed < EffectiveMaxRespawns)
+            if (respawnDelay > 0f && respawnsUsed < EffectiveMaxRespawns)
             {
                 yield return new WaitForSeconds(respawnDelay);
                 respawnsUsed++;
                 RestoreAliveAtHome();
             }
             deathRespawnRoutine = null;
+        }
+
+        private void TriggerBossDeathExplosionImpact()
+        {
+            DeathExplosionDetonatedThisCycle = true;
+            Vector2 center = BossDeathExplosionCenter;
+            float radius = Mathf.Max(1.0f, bossDeathExplosionRadius);
+
+            VfxFactory.SpawnBurst(center, new Color(1f, 0.56f, 0.18f, 1f), 32, 9.5f);
+            VfxFactory.SpawnBurst(center, new Color(1f, 0.92f, 0.55f, 1f), 18, 7.2f);
+            GameStateManager.Instance?.Sfx?.Play(SfxType.BossHeavySlam, 1.0f, 0.70f);
+            FindFirstObjectByType<CameraFollow2D>()?.TriggerShake(0.32f, 0.34f);
+            LootopiaInputManager.Instance?.TriggerVibration(0.65f, 0.55f, 0.30f);
+
+            // Deal 7 HP strictly ONCE to Player if inside explosion radius (never damages regular monsters)
+            var hits = Physics2D.OverlapCircleAll(center, radius);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var ph = hits[i] != null ? hits[i].GetComponent<PlayerHealth>() : null;
+                if (ph != null && !ph.IsDead)
+                {
+                    float pushDir = ph.transform.position.x >= center.x ? 1f : -1f;
+                    ph.TakeDamage(Mathf.Max(1, bossDeathExplosionDamage), new Vector2(pushDir * 11f, 7.2f), true, canBeParried: false);
+                    break;
+                }
+            }
         }
 
         private void RespawnBossCleanly()
@@ -657,6 +765,8 @@ namespace Lootopia
             deathRespawnRoutine = null;
             IsRespawning = false;
             RespawnCountdownRemaining = 0f;
+            IsDeathExplosionActive = false;
+            DeathExplosionDetonatedThisCycle = false;
             specialAttackTimer = IsBoss ? 0.9f : 2.8f;
             LastBossAttack = BossAttackType.None;
             sameBossAttackStreak = 0;
@@ -1262,6 +1372,8 @@ namespace Lootopia
                 Gizmos.DrawWireCube(transform.position + new Vector3(dirX * 2.75f, 0.85f, 0f), new Vector3(4.4f, 1.8f, 0.05f));
                 Gizmos.color = new Color(0.98f, 0.28f, 0.54f, 0.85f);
                 Gizmos.DrawWireCube(transform.position + new Vector3(0f, 0.55f, 0f), new Vector3(6.8f, 1.1f, 0.05f));
+                Gizmos.color = new Color(1f, 0.45f, 0.12f, 0.90f);
+                Gizmos.DrawWireSphere(BossDeathExplosionCenter, bossDeathExplosionRadius);
             }
         }
     }

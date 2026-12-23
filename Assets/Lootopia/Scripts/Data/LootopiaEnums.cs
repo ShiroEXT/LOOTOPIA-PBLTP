@@ -86,10 +86,13 @@ namespace Lootopia
         public const float Zone1EndX = 56f;
         public const float Zone2EndX = 115f;
 
-        // Finite combat farming caps & repeatable Boss Dragon 45s respawn timer
+        // Finite combat farming caps & repeatable Boss Dragon 45s respawn + Death Explosion
         public const int MaxRegularEnemyRespawns = 4; // max 5 total kills per regular monster instance
         public const int MaxBossRespawns = -1;        // Boss Dragon respawns every 45s for repeatable farming
         public const float BossRespawnDelaySeconds = 45.0f;
+        public const int BossDeathExplosionDamage = 7;
+        public const float BossDeathExplosionRadius = 5.8f;
+        public const int BossDeathExplosionImpactFrame = 7;
 
         // Economy Sinks (real gameplay value, reduces Wallet Lumen)
         public const int BaseBasicAttackDamage = 25;
