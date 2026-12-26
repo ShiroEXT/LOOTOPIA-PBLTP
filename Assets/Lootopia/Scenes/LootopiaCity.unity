@@ -693,15 +693,18 @@ MonoBehaviour:
   uiClickVolume: 0.72
   playerJumpClip: {fileID: 8300000, guid: 8aa413b574d6f824eb53a5826f8af27a, type: 3}
   playerJumpAltClip: {fileID: 8300000, guid: c91cb88a06b96204f91185e5b497b10a, type: 3}
-  playerAttackClip: {fileID: 8300000, guid: 78bb228feb9ee0342aabc06aa064c33b, type: 3}
-  playerPowerStrikeClip: {fileID: 8300000, guid: b3641bb6f6185c44ca88de933c188c0c, type: 3}
-  playerDashClip: {fileID: 8300000, guid: d3e873330e2382942b7add42c1419932, type: 3}
+  playerAttackClip: {fileID: 8300000, guid: aa6fc0b45b53baf49a1df88c1ad1d5a6, type: 3}
+  playerAttackAltClip: {fileID: 8300000, guid: 7c959cf32dbe2f84e84862792e658c7b, type: 3}
+  playerPowerStrikeClip: {fileID: 8300000, guid: 7a1d6053e45dd3e4dbcebe84e33e17c2, type: 3}
+  playerDashClip: {fileID: 8300000, guid: c2abaa4fd0079b04983d8e732c493ac9, type: 3}
   playerHurtClip: {fileID: 8300000, guid: d265adccc2f4ebd44a2c832fd89e6bfd, type: 3}
   enemyHitClip: {fileID: 8300000, guid: 75b146ccaf9acbd489af3b07bbb41bf5, type: 3}
+  enemyDeathClip: {fileID: 8300000, guid: 73c5dafdafb356048a1d8a516e983c05, type: 3}
   slimeAttackClip: {fileID: 8300000, guid: 70cc1c77a7c2d494d911820ecbbeaa04, type: 3}
   goblinAttackClip: {fileID: 8300000, guid: 599dcad2d8891e44284cdca42bd9362b, type: 3}
-  fireballLaunchClip: {fileID: 8300000, guid: e1077c6e342c3ab4f9f4d50ae99781ab, type: 3}
+  fireballLaunchClip: {fileID: 8300000, guid: 25a9a9cdbfb2ecd4a80491a2f0dca720, type: 3}
   fireballHitClip: {fileID: 8300000, guid: c64f998718ada9c4cad6e5f8ee04e3c6, type: 3}
+  bossHeavySlamClip: {fileID: 8300000, guid: aca2d3539e9c4de449216287d133b7df, type: 3}
 --- !u!114 &40534149
 MonoBehaviour:
   m_ObjectHideFlags: 0
