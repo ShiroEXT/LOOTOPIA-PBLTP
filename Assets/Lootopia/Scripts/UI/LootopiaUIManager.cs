@@ -139,8 +139,9 @@ namespace Lootopia
         private Coroutine phoneAnimRoutine;
         private bool openedAppFromPhone;
         private bool isPhoneVisible;
-        private static readonly Vector2 PhoneShownPos = new Vector2(-28f, 24f);
-        private static readonly Vector2 PhoneHiddenPos = new Vector2(-28f, -680f);
+        private readonly Dictionary<string, Sprite> fullPixelSpriteCache = new Dictionary<string, Sprite>();
+        private static readonly Vector2 PhoneShownPos = new Vector2(-24f, 20f);
+        private static readonly Vector2 PhoneHiddenPos = new Vector2(-24f, -600f);
         private const float PhoneSlideDuration = 0.22f;
 
         // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar — shown only during active Boss fight)
@@ -417,6 +418,11 @@ namespace Lootopia
         private void Update()
         {
             if (gsm == null || gsm.UIState == null) return;
+
+            if (isPhoneVisible)
+            {
+                UpdatePhoneSafeScale();
+            }
 
             // Lock all hotkeys while in Victory, GameOver, Respawning, Boss Transition, or active Rebinding
             bool rebinding = LootopiaInputManager.Instance != null && LootopiaInputManager.Instance.IsRebinding;
@@ -1484,18 +1490,42 @@ namespace Lootopia
             hudInvBtnText = null;
 
             var newsPill = CreateSlicedPanel(hudRoot.transform, "MarketNewsPill",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-620f, -64f), new Vector2(-18f, -18f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-878f, -60f), new Vector2(-18f, -16f),
                 FallbackSprite(panelPeach, panelCream));
             LootopiaUIDesignSystem.AddWindowShadow(newsPill);
-            CreateIcon(newsPill.transform, "MailIcon", iconMail,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, -13f), new Vector2(36f, 13f));
+            var newsLayout = newsPill.AddComponent<HorizontalLayoutGroup>();
+            newsLayout.padding = new RectOffset(14, 16, 6, 6);
+            newsLayout.spacing = 10f;
+            newsLayout.childAlignment = TextAnchor.MiddleLeft;
+            newsLayout.childControlWidth = true;
+            newsLayout.childControlHeight = true;
+            newsLayout.childForceExpandWidth = false;
+            newsLayout.childForceExpandHeight = false;
+
+            var mailImg = CreateIcon(newsPill.transform, "MailIcon", iconMail,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var mailLe = mailImg.gameObject.AddComponent<LayoutElement>();
+            mailLe.minWidth = 24f;
+            mailLe.minHeight = 24f;
+            mailLe.preferredWidth = 24f;
+            mailLe.preferredHeight = 24f;
+            mailLe.flexibleWidth = 0f;
+            mailLe.flexibleHeight = 0f;
+
             newsText = CreateTmpText(newsPill.transform, "NewsText", "Berita Pasar: ...", LootopiaTextStyle.Caption, 16.5f, InkDark, TextAlignmentOptions.MidlineLeft,
-                Vector2.zero, Vector2.one, new Vector2(44f, 3f), new Vector2(-14f, -3f));
-            newsText.textWrappingMode = TextWrappingModes.Normal;
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var newsLe = newsText.gameObject.AddComponent<LayoutElement>();
+            newsLe.minWidth = 100f;
+            newsLe.minHeight = 28f;
+            newsLe.preferredHeight = 30f;
+            newsLe.flexibleWidth = 1f;
+            newsLe.flexibleHeight = 0f;
+            newsText.lineSpacing = 0f;
+            newsText.textWrappingMode = TextWrappingModes.NoWrap;
             newsText.enableAutoSizing = true;
             newsText.fontSizeMin = 11.5f;
             newsText.fontSizeMax = 16.5f;
-            newsText.overflowMode = TextOverflowModes.Overflow;
+            newsText.overflowMode = TextOverflowModes.Ellipsis;
 
             // --- BOSS HEALTH BAR (Top-Center, retro pastel pixel-art frame, auto-shown when Boss is active) ---
             bossHudBar = CreateSlicedPanel(hudRoot.transform, "BossHudBar",
@@ -2459,18 +2489,18 @@ namespace Lootopia
 
         private void BuildPhonePanel()
         {
-            // GTA V-inspired pixel-art smartphone anchored bottom-right (exact 7x integer scale of elongated 48x92 Pause.aseprite)
+            // GTA V-inspired pixel-art smartphone anchored bottom-right (exact 6x integer scale of elongated 48x92 Pause.aseprite)
             phonePanel = new GameObject("InGamePhone");
             phonePanel.transform.SetParent(transform, false);
             phoneRect = phonePanel.AddComponent<RectTransform>();
             phoneRect.anchorMin = new Vector2(1f, 0f);
             phoneRect.anchorMax = new Vector2(1f, 0f);
             phoneRect.pivot = new Vector2(1f, 0f);
-            phoneRect.sizeDelta = new Vector2(336f, 644f);
+            phoneRect.sizeDelta = new Vector2(288f, 552f);
             phoneRect.anchoredPosition = PhoneHiddenPos;
 
             var shellImg = phonePanel.AddComponent<Image>();
-            Sprite phoneShell = Resources.Load<Sprite>("UI/phone_shell");
+            Sprite phoneShell = LoadFullPixelArtSprite("UI/phone_shell");
             if (phoneShell != null)
             {
                 shellImg.sprite = phoneShell;
@@ -2486,10 +2516,10 @@ namespace Lootopia
 
             // Hover-only tooltip pill (hidden by default; zero permanent text below app icons)
             var tipGo = CreateSlicedPanel(phonePanel.transform, "PhoneHoverTooltip",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(42f, 166f), new Vector2(-42f, 204f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(34f, 128f), new Vector2(-34f, 160f),
                 LootopiaUIDesignSystem.NavyPill);
             var tipText = CreateTmpText(tipGo.transform, "TooltipText", "",
-                LootopiaTextStyle.Button, 15f, LootopiaUIDesignSystem.InkLight, TextAlignmentOptions.Center,
+                LootopiaTextStyle.Button, 14f, LootopiaUIDesignSystem.InkLight, TextAlignmentOptions.Center,
                 Vector2.zero, Vector2.one, new Vector2(8f, 2f), new Vector2(-8f, -2f));
             tipGo.SetActive(false);
 
@@ -2504,13 +2534,13 @@ namespace Lootopia
                 ("PhoneApp_Exit",     "phone_app_exit",     "UI/phone_logo_5", BuildPhoneExitIcon(),                   ExitToMainMenuFromPhone)
             };
 
-            // Exact 7x integer scale of 13x12 Aseprite icon slots = 91x84, centered inside cream screen (x: 24..312 = 288px)
-            const float startX = 25f;
-            const float startY = -172f;
-            const float tileW = 91f;
-            const float tileH = 84f;
-            const float gapX = 7f;
-            const float gapY = 22f;
+            // Exact 6x integer scale of 13x12 Aseprite icon slots = 78x72, centered inside cream screen (x: 21..267 = 246px)
+            const float startX = 21f;
+            const float startY = -146f;
+            const float tileW = 78f;
+            const float tileH = 72f;
+            const float gapX = 6f;
+            const float gapY = 18f;
 
             for (int i = 0; i < apps.Length; i++)
             {
@@ -2529,7 +2559,7 @@ namespace Lootopia
                 trt.offsetMax = new Vector2(x + tileW, yTop);
 
                 var tileImg = tileGo.AddComponent<Image>();
-                Sprite aseSprite = Resources.Load<Sprite>(app.resPath);
+                Sprite aseSprite = LoadFullPixelArtSprite(app.resPath);
                 if (aseSprite != null)
                 {
                     tileImg.sprite = aseSprite;
@@ -2576,15 +2606,16 @@ namespace Lootopia
             }
 
             // Bottom pink BACK button centered horizontally with generous spacing from grid & bottom bezel
-            var backBtn = CreatePocketButton(phonePanel.transform, "PhoneBackBtn", "BACK", 18f,
+            var backBtn = CreatePocketButton(phonePanel.transform, "PhoneBackBtn", "BACK", 16.5f,
                 LootopiaUIDesignSystem.ListSelectedPink, LootopiaUIDesignSystem.InkLight,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(40f, 84f), new Vector2(-40f, 138f), () =>
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(34f, 72f), new Vector2(-34f, 118f), () =>
                 {
                     openedAppFromPhone = false;
                     gsm?.UIState?.CloseAll();
                 });
             BindBtnLoc(backBtn, "phone_back");
 
+            UpdatePhoneSafeScale();
             isPhoneVisible = false;
             phonePanel.SetActive(false);
         }
@@ -2665,9 +2696,48 @@ namespace Lootopia
             return Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16f);
         }
 
+        private Sprite LoadFullPixelArtSprite(string resourcePath)
+        {
+            if (fullPixelSpriteCache.TryGetValue(resourcePath, out Sprite cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Texture2D tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                Sprite fullSprite = Sprite.Create(
+                    tex,
+                    new Rect(0f, 0f, tex.width, tex.height),
+                    new Vector2(0.5f, 0.5f),
+                    16f,
+                    0u,
+                    SpriteMeshType.FullRect);
+                fullPixelSpriteCache[resourcePath] = fullSprite;
+                return fullSprite;
+            }
+
+            return Resources.Load<Sprite>(resourcePath);
+        }
+
+        private void UpdatePhoneSafeScale()
+        {
+            if (phoneRect == null) return;
+            RectTransform parentRt = phoneRect.parent as RectTransform;
+            float canvasH = parentRt != null ? parentRt.rect.height : Screen.height;
+            if (canvasH <= 0f) return;
+
+            float maxAllowedH = Mathf.Max(260f, canvasH - 96f);
+            float scale = Mathf.Min(1f, maxAllowedH / 552f);
+            phoneRect.localScale = new Vector3(scale, scale, 1f);
+        }
+
         private void SetPhoneVisible(bool show)
         {
             if (phonePanel == null || phoneRect == null) return;
+            UpdatePhoneSafeScale();
             if (isPhoneVisible == show && phoneAnimRoutine == null)
             {
                 if (show) phonePanel.SetActive(true);
