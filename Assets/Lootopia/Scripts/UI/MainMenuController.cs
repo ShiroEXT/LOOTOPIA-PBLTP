@@ -170,9 +170,8 @@ namespace Lootopia
         private bool isTransitioning;
         private bool settingsPadTabActive;
         private LootopiaBackgroundBlur menuBlur;
+        private LootopiaTitleScreenController titleScreenController;
         private InputAction menuBackAction;
-        private InputAction menuPrevTabAction;
-        private InputAction menuNextTabAction;
 
         public bool IsSettingsOpen => settingsOverlay != null && settingsOverlay.activeSelf;
         public bool IsExitConfirmOpen => exitConfirmOverlay != null && exitConfirmOverlay.activeSelf;
@@ -263,6 +262,27 @@ namespace Lootopia
             if (resetLeaderboardOverlay != null) resetLeaderboardOverlay.SetActive(false);
             if (loadingLabelText != null) loadingLabelText.gameObject.SetActive(false);
             SetSettingsTab(false);
+
+            // Attach/initialize cinematic Title Screen controller (skips automatically when returning from gameplay)
+            titleScreenController = GetComponent<LootopiaTitleScreenController>();
+            if (titleScreenController == null)
+            {
+                titleScreenController = gameObject.AddComponent<LootopiaTitleScreenController>();
+            }
+            Transform logoTf = transform.Find("LogoContainer");
+            GameObject versionGo = null;
+            if (versionLabelText != null)
+            {
+                versionGo = (versionLabelText.transform.parent != null && versionLabelText.transform.parent.name == "VersionBadge")
+                    ? versionLabelText.transform.parent.gameObject
+                    : versionLabelText.gameObject;
+            }
+            titleScreenController.Initialize(
+                logoTf != null ? logoTf.gameObject : null,
+                mainButtonsContainer,
+                leaderboardPanelRect != null ? leaderboardPanelRect.gameObject : null,
+                versionGo,
+                menuPadFooter);
         }
 
         private void Start()
@@ -274,14 +294,30 @@ namespace Lootopia
 
             RefreshLocalizedUI();
             ApplyRetroDesignSystem();
-            SelectMainMenuDefaultButton(playButton);
-            if (leaderboardPanelRect != null)
+            if (titleScreenController != null && titleScreenController.IsBlockingMainMenu)
             {
-                StartCoroutine(AnimateLeaderboardEntranceRoutine());
+                titleScreenController.OnMainMenuRevealed += HandleMainMenuRevealed;
+            }
+            else
+            {
+                SelectMainMenuDefaultButton(playButton);
+                if (leaderboardPanelRect != null)
+                {
+                    StartCoroutine(AnimateLeaderboardEntranceRoutine());
+                }
             }
             if (fadeOverlayGroup != null)
             {
                 StartCoroutine(FadeInRoutine());
+            }
+        }
+
+        private void HandleMainMenuRevealed()
+        {
+            SelectMainMenuDefaultButton(playButton);
+            if (leaderboardPanelRect != null)
+            {
+                StartCoroutine(AnimateLeaderboardEntranceRoutine());
             }
         }
 
@@ -291,11 +327,6 @@ namespace Lootopia
             menuBackAction.AddBinding("<Keyboard>/escape");
             menuBackAction.AddBinding("<Gamepad>/buttonEast");
             menuBackAction.Enable();
-
-            menuPrevTabAction = new InputAction("MenuPrevTab", InputActionType.Button, "<Gamepad>/leftShoulder");
-            menuNextTabAction = new InputAction("MenuNextTab", InputActionType.Button, "<Gamepad>/rightShoulder");
-            menuPrevTabAction.Enable();
-            menuNextTabAction.Enable();
 
             LootopiaLocalization.OnLanguageChanged += HandleLanguageChanged;
             LootopiaInputManager.OnActiveDeviceChanged += HandleActiveDeviceChanged;
@@ -307,8 +338,6 @@ namespace Lootopia
         private void OnDisable()
         {
             menuBackAction?.Dispose();
-            menuPrevTabAction?.Dispose();
-            menuNextTabAction?.Dispose();
             LootopiaLocalization.OnLanguageChanged -= HandleLanguageChanged;
             LootopiaInputManager.OnActiveDeviceChanged -= HandleActiveDeviceChanged;
             LootopiaInputManager.OnBindingsChanged -= RefreshLocalizedUI;
@@ -323,22 +352,13 @@ namespace Lootopia
                 menuBlur.SetBlurActive(anyModal);
             }
             if (isTransitioning) return;
+            if (titleScreenController != null && titleScreenController.IsBlockingMainMenu) return;
             var im = LootopiaInputManager.Instance;
             if (im != null && im.IsRebinding) return;
 
             if (im != null && im.IsUsingController)
             {
                 EnsureActiveMenuSelection();
-            }
-
-            if (IsSettingsOpen &&
-                ((menuPrevTabAction != null && menuPrevTabAction.WasPressedThisFrame()) ||
-                 (menuNextTabAction != null && menuNextTabAction.WasPressedThisFrame())))
-            {
-                UIClickAudioSystem.PlayGlobalClick();
-                SetSettingsTab(!settingsPadTabActive);
-                SelectSettingsDefaultControl();
-                return;
             }
 
             if (menuBackAction != null && menuBackAction.WasPressedThisFrame())
@@ -426,6 +446,10 @@ namespace Lootopia
             if (LeaderboardManager.Instance != null)
             {
                 LeaderboardManager.Instance.OnLeaderboardChanged -= RenderOfflineLeaderboardUI;
+            }
+            if (titleScreenController != null)
+            {
+                titleScreenController.OnMainMenuRevealed -= HandleMainMenuRevealed;
             }
         }
 

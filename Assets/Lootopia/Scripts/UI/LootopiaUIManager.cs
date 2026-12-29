@@ -253,8 +253,6 @@ namespace Lootopia
         private InputAction padStartKey;
         private InputAction padSelectKey;
         private InputAction padCancelKey;
-        private InputAction padPrevTabKey;
-        private InputAction padNextTabKey;
         private InputAction padSubPrevKey;
         private InputAction padSubNextKey;
         private TextMeshProUGUI hudInvBtnText;
@@ -285,13 +283,6 @@ namespace Lootopia
         private readonly TextMeshProUGUI[] padRebindTexts = new TextMeshProUGUI[4];
         private Button padResetBtn;
 
-        private static readonly UIPanelType[] HubPanels =
-        {
-            UIPanelType.Inventory,
-            UIPanelType.Wallet,
-            UIPanelType.Exchange,
-            UIPanelType.Education
-        };
         private TextMeshProUGUI gameOverSummaryText;
         private TextMeshProUGUI victorySummaryText;
         private TextMeshProUGUI victoryTitleText;
@@ -317,8 +308,6 @@ namespace Lootopia
             padStartKey = new InputAction("PadStart", InputActionType.Button, "<Gamepad>/start");
             padSelectKey = new InputAction("PadSelect", InputActionType.Button, "<Gamepad>/select");
             padCancelKey = new InputAction("PadCancel", InputActionType.Button, "<Gamepad>/buttonEast");
-            padPrevTabKey = new InputAction("PadPrevTab", InputActionType.Button, "<Gamepad>/leftShoulder");
-            padNextTabKey = new InputAction("PadNextTab", InputActionType.Button, "<Gamepad>/rightShoulder");
             padSubPrevKey = new InputAction("PadSubPrev", InputActionType.Button, "<Gamepad>/leftTrigger");
             padSubNextKey = new InputAction("PadSubNext", InputActionType.Button, "<Gamepad>/rightTrigger");
 
@@ -331,8 +320,6 @@ namespace Lootopia
             padStartKey.Enable();
             padSelectKey.Enable();
             padCancelKey.Enable();
-            padPrevTabKey.Enable();
-            padNextTabKey.Enable();
             padSubPrevKey.Enable();
             padSubNextKey.Enable();
         }
@@ -348,8 +335,6 @@ namespace Lootopia
             padStartKey?.Dispose();
             padSelectKey?.Dispose();
             padCancelKey?.Dispose();
-            padPrevTabKey?.Dispose();
-            padNextTabKey?.Dispose();
             padSubPrevKey?.Dispose();
             padSubNextKey?.Dispose();
         }
@@ -479,31 +464,12 @@ namespace Lootopia
                     }
                 }
             }
-            else if (!endOrRespawn && activePanel == UIPanelType.Settings)
-            {
-                // LB / RB switches between Audio & Language and Controller tabs inside Settings
-                if ((padPrevTabKey != null && padPrevTabKey.WasPressedThisFrame()) ||
-                    (padNextTabKey != null && padNextTabKey.WasPressedThisFrame()))
-                {
-                    gsm.Sfx?.Play(SfxType.UiClick);
-                    SetSettingsTab(!settingsPadTabActive);
-                    SelectDefaultForPanel(UIPanelType.Settings);
-                }
-            }
             else if (!endOrRespawn && !gsm.UIState.IsPaused)
             {
                 if ((invKey != null && invKey.WasPressedThisFrame()) || (padSelectKey != null && padSelectKey.WasPressedThisFrame()))
                 {
                     gsm.Sfx?.Play(SfxType.UiClick);
                     gsm.UIState.TogglePanel(UIPanelType.Inventory);
-                }
-                else if (padPrevTabKey != null && padPrevTabKey.WasPressedThisFrame())
-                {
-                    CycleHubPanel(-1);
-                }
-                else if (padNextTabKey != null && padNextTabKey.WasPressedThisFrame())
-                {
-                    CycleHubPanel(1);
                 }
                 else if (activePanel != UIPanelType.None && padSubPrevKey != null && padSubPrevKey.WasPressedThisFrame())
                 {
@@ -856,25 +822,6 @@ namespace Lootopia
             {
                 SelectDefaultForPanel(active);
             }
-        }
-
-        private void CycleHubPanel(int delta)
-        {
-            if (gsm == null || gsm.UIState == null) return;
-            UIPanelType cur = gsm.UIState.ActivePanel;
-
-            int idx = System.Array.IndexOf(HubPanels, cur);
-            int nextIdx;
-            if (idx < 0)
-            {
-                nextIdx = delta >= 0 ? 0 : HubPanels.Length - 1;
-            }
-            else
-            {
-                nextIdx = (idx + delta + HubPanels.Length) % HubPanels.Length;
-            }
-            gsm.Sfx?.Play(SfxType.UiClick);
-            gsm.UIState.OpenPanel(HubPanels[nextIdx]);
         }
 
         private void CyclePanelSubTab(UIPanelType panel, int delta)
@@ -2783,7 +2730,7 @@ namespace Lootopia
             settingsPanel = CreatePocketWindow("SettingsPanel", "PENGATURAN", panelOrange, iconSettings, InkDark, 720f, 670f);
             BindWindowTitle(settingsPanel, "settings_title");
 
-            // Settings Tabs: [Audio & Language] | [Controller] (switchable via click, D-Pad, or LB/RB)
+            // Settings Tabs: [Audio & Language] | [Controller] (switchable via click or D-Pad)
             settingsTabGeneralBtn = CreatePocketButton(settingsPanel.transform, "TabGeneralBtn", "Audio & Bahasa", 19f, panelCyan, InkDark,
                 new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(28f, -142f), new Vector2(-6f, -96f), () => SetSettingsTab(false));
             BindBtnLoc(settingsTabGeneralBtn, "settings_tab_general");
@@ -2824,7 +2771,7 @@ namespace Lootopia
             BindLoc(langEnBtnText, "settings_lang_en");
 
             var audioCard = CreateSlicedPanel(settingsGeneralContainer.transform, "AudioCard",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -490f), new Vector2(-28f, -276f),
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -494f), new Vector2(-28f, -276f),
                 LootopiaUIDesignSystem.CardPinkFrame);
 
             volumeSlider = BuildRetroAudioSlider(audioCard.transform, "MasterVol", "Master Volume: 75%", -10f,
@@ -2840,7 +2787,7 @@ namespace Lootopia
                 out bgmVolumeLabel, v => { gsm?.Sfx?.SetBgmVolume(v); RefreshAllUI(); });
 
             var sfxBtn = CreatePocketButton(settingsGeneralContainer.transform, "SfxToggleBtn", "Efek Suara (SFX): AKTIF", 21f, panelMint, InkDark,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -488f), new Vector2(240f, -424f), () =>
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -566f), new Vector2(240f, -510f), () =>
                 {
                     if (gsm?.Sfx != null)
                     {
@@ -2997,15 +2944,13 @@ namespace Lootopia
                     bool hasSub = active == UIPanelType.Exchange || active == UIPanelType.Education;
                     string aLbl = ControllerPromptIcons.GetButtonLabel("buttonSouth", fam);
                     string bLbl = ControllerPromptIcons.GetButtonLabel("buttonEast", fam);
-                    string lbLbl = ControllerPromptIcons.GetButtonLabel("leftShoulder", fam);
-                    string rbLbl = ControllerPromptIcons.GetButtonLabel("rightShoulder", fam);
                     if (modalPadFooterText != null)
                     {
                         modalPadFooterText.text = hasSub
-                            ? LootopiaLocalization.Format("modal_pad_footer_sub", aLbl, bLbl, lbLbl, rbLbl,
+                            ? LootopiaLocalization.Format("modal_pad_footer_sub", aLbl, bLbl,
                                 ControllerPromptIcons.GetButtonLabel("leftTrigger", fam),
                                 ControllerPromptIcons.GetButtonLabel("rightTrigger", fam))
-                            : LootopiaLocalization.Format("modal_pad_footer", aLbl, bLbl, lbLbl, rbLbl);
+                            : LootopiaLocalization.Format("modal_pad_footer", aLbl, bLbl);
                     }
                 }
             }

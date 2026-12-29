@@ -368,8 +368,8 @@ namespace Lootopia
             { "hud_btn_edu_pad", ("Edukasi", "Guide") },
             { "hud_btn_pause_pad", ("Pause [{0}]", "Pause [{0}]") },
             { "dlg_close_pad", ("Tutup [{0}]", "Close [{0}]") },
-            { "modal_pad_footer", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu") },
-            { "modal_pad_footer_sub", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Ganti Menu   •   [{4}/{5}] Sub-Tab", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Switch Menu   •   [{4}/{5}] Sub-Tab") },
+            { "modal_pad_footer", ("[{0}] Pilih   •   [{1}] Kembali", "[{0}] Confirm   •   [{1}] Back") },
+            { "modal_pad_footer_sub", ("[{0}] Pilih   •   [{1}] Kembali   •   [{2}/{3}] Sub-Tab", "[{0}] Confirm   •   [{1}] Back   •   [{2}/{3}] Sub-Tab") },
             { "menu_pad_footer", ("D-Pad / L-Stick: Navigasi   •   [{0}] Pilih   •   [{1}] Kembali", "D-Pad / L-Stick: Navigate   •   [{0}] Confirm   •   [{1}] Back") },
 
             // Offline Leaderboard & Player Nickname Modal
