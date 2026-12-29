@@ -441,7 +441,7 @@ namespace Lootopia
             { "phone_app_exchange", ("Exchange", "Exchange") },
             { "phone_app_guide", ("Panduan", "Guide") },
             { "phone_app_settings", ("Setelan", "Settings") },
-            { "phone_app_pause", ("Pause", "Pause") },
+            { "phone_app_exit", ("EXIT", "EXIT") },
             { "phone_back", ("KEMBALI", "BACK") }
         };
     }

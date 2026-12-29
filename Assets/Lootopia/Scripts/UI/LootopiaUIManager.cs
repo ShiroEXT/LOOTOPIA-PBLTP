@@ -2485,14 +2485,14 @@ namespace Lootopia
             LootopiaUIDesignSystem.AddWindowShadow(phonePanel);
 
             // 6 Pixel-Art App Tiles (3 columns x 2 rows) positioned inside the cream screen below the pink header
-            (string objName, string locKey, Sprite icon, UIPanelType target)[] apps =
+            (string objName, string locKey, Sprite icon, System.Action onClick)[] apps =
             {
-                ("PhoneApp_Shop",     "phone_app_shop",     FallbackSprite(iconBag, iconCoin),      UIPanelType.Inventory),
-                ("PhoneApp_Wallet",   "phone_app_wallet",   FallbackSprite(iconWallet, iconCoin),   UIPanelType.Wallet),
-                ("PhoneApp_Exchange", "phone_app_exchange", FallbackSprite(iconExchange, iconCoin), UIPanelType.Exchange),
-                ("PhoneApp_Guide",    "phone_app_guide",    FallbackSprite(iconEdu, iconMail),      UIPanelType.Education),
-                ("PhoneApp_Settings", "phone_app_settings", FallbackSprite(iconSettings, iconCoin), UIPanelType.Settings),
-                ("PhoneApp_Pause",    "phone_app_pause",    FallbackSprite(iconExit, iconSettings), UIPanelType.Pause)
+                ("PhoneApp_Shop",     "phone_app_shop",     FallbackSprite(iconBag, iconCoin),      () => OpenAppFromPhone(UIPanelType.Inventory)),
+                ("PhoneApp_Wallet",   "phone_app_wallet",   FallbackSprite(iconWallet, iconCoin),   () => OpenAppFromPhone(UIPanelType.Wallet)),
+                ("PhoneApp_Exchange", "phone_app_exchange", FallbackSprite(iconExchange, iconCoin), () => OpenAppFromPhone(UIPanelType.Exchange)),
+                ("PhoneApp_Guide",    "phone_app_guide",    FallbackSprite(iconEdu, iconMail),      () => OpenAppFromPhone(UIPanelType.Education)),
+                ("PhoneApp_Settings", "phone_app_settings", FallbackSprite(iconSettings, iconCoin), () => OpenAppFromPhone(UIPanelType.Settings)),
+                ("PhoneApp_Exit",     "phone_app_exit",     BuildPhoneExitIcon(),                   ExitToMainMenuFromPhone)
             };
 
             const float startX = 24f;
@@ -2533,8 +2533,8 @@ namespace Lootopia
                 lbl.fontSizeMax = 13.5f;
                 BindLoc(lbl, app.locKey);
 
-                UIPanelType targetPanel = app.target;
-                btn.onClick.AddListener(() => OpenAppFromPhone(targetPanel));
+                System.Action action = app.onClick;
+                btn.onClick.AddListener(() => action?.Invoke());
             }
 
             // Bottom BACK button inside cream screen (closes Phone with slide-down)
@@ -2556,6 +2556,75 @@ namespace Lootopia
             if (gsm == null || gsm.UIState == null) return;
             openedAppFromPhone = true;
             gsm.UIState.OpenPanel(target);
+        }
+
+        private void ExitToMainMenuFromPhone()
+        {
+            openedAppFromPhone = false;
+            isPhoneVisible = false;
+            if (phoneAnimRoutine != null)
+            {
+                StopCoroutine(phoneAnimRoutine);
+                phoneAnimRoutine = null;
+            }
+            if (phonePanel != null) phonePanel.SetActive(false);
+            gsm?.UIState?.CloseAll();
+            Time.timeScale = 1f;
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+            SceneManager.LoadScene(LootopiaScenes.MainMenu);
+        }
+
+        private static Sprite BuildPhoneExitIcon()
+        {
+            // Crisp 16x16 pixel-art Exit Door + Right Arrow icon matching Lootopia pastel palette
+            var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var clear = new Color32(0, 0, 0, 0);
+            var navy = new Color32(43, 39, 77, 255);
+            var rose = new Color32(236, 114, 148, 255);
+            var cream = new Color32(255, 249, 232, 255);
+
+            var pixels = new Color32[16 * 16];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = clear;
+
+            void Set(int x, int y, Color32 c)
+            {
+                if (x >= 0 && x < 16 && y >= 0 && y < 16) pixels[y * 16 + x] = c;
+            }
+
+            // Left door frame (x: 2..9, y: 2..13)
+            for (int y = 2; y <= 13; y++)
+            {
+                for (int x = 2; x <= 9; x++)
+                {
+                    bool border = x == 2 || x == 9 || y == 2 || y == 13;
+                    Set(x, y, border ? navy : cream);
+                }
+            }
+            // Open doorway cutout on right side of door + rose accent bar
+            for (int y = 4; y <= 11; y++)
+            {
+                Set(9, y, clear);
+                Set(3, y, rose);
+            }
+            // Right-pointing exit arrow (x: 7..14, y: 5..10)
+            for (int x = 7; x <= 13; x++)
+            {
+                Set(x, 7, navy);
+                Set(x, 8, navy);
+            }
+            // Arrow head
+            Set(11, 5, navy); Set(11, 6, navy); Set(12, 6, navy);
+            Set(11, 10, navy); Set(11, 9, navy); Set(12, 9, navy);
+            Set(13, 7, rose); Set(13, 8, rose); Set(14, 7, navy); Set(14, 8, navy);
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16f);
         }
 
         private void SetPhoneVisible(bool show)
