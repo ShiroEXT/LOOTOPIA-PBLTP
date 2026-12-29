@@ -140,7 +140,7 @@ namespace Lootopia
         private bool openedAppFromPhone;
         private bool isPhoneVisible;
         private static readonly Vector2 PhoneShownPos = new Vector2(-28f, 24f);
-        private static readonly Vector2 PhoneHiddenPos = new Vector2(-28f, -620f);
+        private static readonly Vector2 PhoneHiddenPos = new Vector2(-28f, -680f);
         private const float PhoneSlideDuration = 0.22f;
 
         // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar — shown only during active Boss fight)
@@ -2459,14 +2459,14 @@ namespace Lootopia
 
         private void BuildPhonePanel()
         {
-            // GTA V-inspired pixel-art smartphone anchored bottom-right (exact 7x integer scale of 48x80 Pause.aseprite)
+            // GTA V-inspired pixel-art smartphone anchored bottom-right (exact 7x integer scale of elongated 48x92 Pause.aseprite)
             phonePanel = new GameObject("InGamePhone");
             phonePanel.transform.SetParent(transform, false);
             phoneRect = phonePanel.AddComponent<RectTransform>();
             phoneRect.anchorMin = new Vector2(1f, 0f);
             phoneRect.anchorMax = new Vector2(1f, 0f);
             phoneRect.pivot = new Vector2(1f, 0f);
-            phoneRect.sizeDelta = new Vector2(336f, 560f);
+            phoneRect.sizeDelta = new Vector2(336f, 644f);
             phoneRect.anchoredPosition = PhoneHiddenPos;
 
             var shellImg = phonePanel.AddComponent<Image>();
@@ -2484,23 +2484,33 @@ namespace Lootopia
             }
             LootopiaUIDesignSystem.AddWindowShadow(phonePanel);
 
-            // 6 Pixel-Art App Tiles (3 columns x 2 rows) positioned inside the cream screen below the pink header
-            (string objName, string locKey, Sprite icon, System.Action onClick)[] apps =
+            // Hover-only tooltip pill (hidden by default; zero permanent text below app icons)
+            var tipGo = CreateSlicedPanel(phonePanel.transform, "PhoneHoverTooltip",
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(42f, 166f), new Vector2(-42f, 204f),
+                LootopiaUIDesignSystem.NavyPill);
+            var tipText = CreateTmpText(tipGo.transform, "TooltipText", "",
+                LootopiaTextStyle.Button, 15f, LootopiaUIDesignSystem.InkLight, TextAlignmentOptions.Center,
+                Vector2.zero, Vector2.one, new Vector2(8f, 2f), new Vector2(-8f, -2f));
+            tipGo.SetActive(false);
+
+            // 6 Pixel-Art Icon-Only App Slots (3 columns x 2 rows) using exact sprites from logo_pause_.aseprite
+            (string objName, string locKey, string resPath, Sprite fallbackIcon, System.Action onClick)[] apps =
             {
-                ("PhoneApp_Shop",     "phone_app_shop",     FallbackSprite(iconBag, iconCoin),      () => OpenAppFromPhone(UIPanelType.Inventory)),
-                ("PhoneApp_Wallet",   "phone_app_wallet",   FallbackSprite(iconWallet, iconCoin),   () => OpenAppFromPhone(UIPanelType.Wallet)),
-                ("PhoneApp_Exchange", "phone_app_exchange", FallbackSprite(iconExchange, iconCoin), () => OpenAppFromPhone(UIPanelType.Exchange)),
-                ("PhoneApp_Guide",    "phone_app_guide",    FallbackSprite(iconEdu, iconMail),      () => OpenAppFromPhone(UIPanelType.Education)),
-                ("PhoneApp_Settings", "phone_app_settings", FallbackSprite(iconSettings, iconCoin), () => OpenAppFromPhone(UIPanelType.Settings)),
-                ("PhoneApp_Exit",     "phone_app_exit",     BuildPhoneExitIcon(),                   ExitToMainMenuFromPhone)
+                ("PhoneApp_Shop",     "phone_app_shop",     "UI/phone_logo_0", FallbackSprite(iconBag, iconCoin),      () => OpenAppFromPhone(UIPanelType.Inventory)),
+                ("PhoneApp_Wallet",   "phone_app_wallet",   "UI/phone_logo_1", FallbackSprite(iconWallet, iconCoin),   () => OpenAppFromPhone(UIPanelType.Wallet)),
+                ("PhoneApp_Exchange", "phone_app_exchange", "UI/phone_logo_2", FallbackSprite(iconExchange, iconCoin), () => OpenAppFromPhone(UIPanelType.Exchange)),
+                ("PhoneApp_Guide",    "phone_app_guide",    "UI/phone_logo_3", FallbackSprite(iconEdu, iconMail),      () => OpenAppFromPhone(UIPanelType.Education)),
+                ("PhoneApp_Settings", "phone_app_settings", "UI/phone_logo_4", FallbackSprite(iconSettings, iconCoin), () => OpenAppFromPhone(UIPanelType.Settings)),
+                ("PhoneApp_Exit",     "phone_app_exit",     "UI/phone_logo_5", BuildPhoneExitIcon(),                   ExitToMainMenuFromPhone)
             };
 
-            const float startX = 24f;
-            const float startY = -152f;
-            const float tileW = 90f;
-            const float tileH = 104f;
-            const float gapX = 9f;
-            const float gapY = 14f;
+            // Exact 7x integer scale of 13x12 Aseprite icon slots = 91x84, centered inside cream screen (x: 24..312 = 288px)
+            const float startX = 25f;
+            const float startY = -172f;
+            const float tileW = 91f;
+            const float tileH = 84f;
+            const float gapX = 7f;
+            const float gapY = 22f;
 
             for (int i = 0; i < apps.Length; i++)
             {
@@ -2510,37 +2520,65 @@ namespace Lootopia
                 float yTop = startY - row * (tileH + gapY);
                 var app = apps[i];
 
-                var tileGo = CreateSlicedPanel(phonePanel.transform, app.objName,
-                    new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(x, yTop - tileH), new Vector2(x + tileW, yTop),
-                    LootopiaUIDesignSystem.CardPinkFrame);
+                var tileGo = new GameObject(app.objName);
+                tileGo.transform.SetParent(phonePanel.transform, false);
+                var trt = tileGo.AddComponent<RectTransform>();
+                trt.anchorMin = new Vector2(0f, 1f);
+                trt.anchorMax = new Vector2(0f, 1f);
+                trt.offsetMin = new Vector2(x, yTop - tileH);
+                trt.offsetMax = new Vector2(x + tileW, yTop);
+
+                var tileImg = tileGo.AddComponent<Image>();
+                Sprite aseSprite = Resources.Load<Sprite>(app.resPath);
+                if (aseSprite != null)
+                {
+                    tileImg.sprite = aseSprite;
+                    tileImg.type = Image.Type.Simple;
+                    tileImg.preserveAspect = true;
+                }
+                else
+                {
+                    tileImg.sprite = LootopiaUIDesignSystem.CardPinkFrame;
+                    tileImg.type = Image.Type.Sliced;
+                    CreateIcon(tileGo.transform, "AppIcon", app.fallbackIcon,
+                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        new Vector2(-24f, -24f), new Vector2(24f, 24f));
+                }
 
                 var btn = tileGo.AddComponent<Button>();
                 ApplyButtonColorBlock(btn);
                 MenuButtonPolish.Attach(btn);
                 UIButtonClickSfx.Attach(btn);
 
-                CreateIcon(tileGo.transform, "AppIcon", app.icon,
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(-21f, -56f), new Vector2(21f, -14f));
-
-                var lbl = CreateTmpText(tileGo.transform, "AppLabel", app.locKey,
-                    LootopiaTextStyle.Button, 13.5f, InkDark, TextAlignmentOptions.Center,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(4f, 8f), new Vector2(-4f, 34f));
-                lbl.textWrappingMode = TextWrappingModes.NoWrap;
-                lbl.enableAutoSizing = true;
-                lbl.fontSizeMin = 10.5f;
-                lbl.fontSizeMax = 13.5f;
-                BindLoc(lbl, app.locKey);
+                // Hover-only tooltip (no permanent text labels under icons)
+                var trigger = tileGo.AddComponent<EventTrigger>();
+                string tipKey = app.locKey;
+                var enterEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+                enterEntry.callback.AddListener(_ =>
+                {
+                    if (tipText != null) tipText.text = LootopiaLocalization.Get(tipKey);
+                    if (tipGo != null) tipGo.SetActive(true);
+                });
+                var exitEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+                exitEntry.callback.AddListener(_ =>
+                {
+                    if (tipGo != null) tipGo.SetActive(false);
+                });
+                trigger.triggers.Add(enterEntry);
+                trigger.triggers.Add(exitEntry);
 
                 System.Action action = app.onClick;
-                btn.onClick.AddListener(() => action?.Invoke());
+                btn.onClick.AddListener(() =>
+                {
+                    if (tipGo != null) tipGo.SetActive(false);
+                    action?.Invoke();
+                });
             }
 
-            // Bottom BACK button inside cream screen (closes Phone with slide-down)
-            var backBtn = CreatePocketButton(phonePanel.transform, "PhoneBackBtn", "BACK", 17f,
+            // Bottom pink BACK button centered horizontally with generous spacing from grid & bottom bezel
+            var backBtn = CreatePocketButton(phonePanel.transform, "PhoneBackBtn", "BACK", 18f,
                 LootopiaUIDesignSystem.ListSelectedPink, LootopiaUIDesignSystem.InkLight,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(36f, 66f), new Vector2(-36f, 112f), () =>
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(40f, 84f), new Vector2(-40f, 138f), () =>
                 {
                     openedAppFromPhone = false;
                     gsm?.UIState?.CloseAll();
