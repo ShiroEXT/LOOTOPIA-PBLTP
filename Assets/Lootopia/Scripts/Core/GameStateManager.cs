@@ -297,6 +297,7 @@ namespace Lootopia
                     bossFightActive = true;
                     BossPhaseActive = true;
                     ActivateOneTimeBossEncounter();
+                    LootopiaBgmManager.EnsureInstance().PlayTrack(BgmTrack.BossArena);
                 }
             }
             else
@@ -304,6 +305,7 @@ namespace Lootopia
                 // Safely cancel any active Parry/QTE when Julian exits Boss Arena into Monster Arena
                 if (cachedPlayerCombat == null) cachedPlayerCombat = cachedPlayer.GetComponent<PlayerCombat>();
                 cachedPlayerCombat?.CancelParryOnly();
+                LootopiaBgmManager.EnsureInstance().PlayTrack(BgmTrack.Gameplay);
             }
             OnBossArenaStateChanged?.Invoke(IsPlayerInBossArena);
             OnProgressionChanged?.Invoke();
@@ -532,6 +534,7 @@ namespace Lootopia
                 bossFightActive = false;
                 BossPhaseActive = false;
                 bossKills = Mathf.Max(bossKills + 1, LootopiaRules.FinalBossKillsRequired);
+                LootopiaBgmManager.EnsureInstance().PlayTrack(BgmTrack.Gameplay);
 
                 if (!bossRewardClaimed)
                 {
@@ -892,6 +895,7 @@ namespace Lootopia
 
             // 4. Activate Boss Phase configuration & arena camera framing
             BossPhaseActive = true;
+            LootopiaBgmManager.EnsureInstance().PlayTrack(BgmTrack.BossArena);
             if (camFollow != null)
             {
                 camFollow.SetBossArenaBounds(LootopiaRules.BossArenaMinX, LootopiaRules.BossArenaMaxX);
