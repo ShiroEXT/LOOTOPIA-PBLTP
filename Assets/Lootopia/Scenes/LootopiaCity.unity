@@ -27457,8 +27457,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: '>>> BOSS ARENA >>>'
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 3550e582b8869bb48ae8461012cb8232, type: 2}
-  m_sharedMaterial: {fileID: -1949082166006725579, guid: 3550e582b8869bb48ae8461012cb8232, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: f442ea26f6a63a842a3d5127587efd5c, type: 2}
+  m_sharedMaterial: {fileID: 3165300099492133514, guid: f442ea26f6a63a842a3d5127587efd5c, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -27506,7 +27506,7 @@ MonoBehaviour:
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 0
   m_ActiveFontFeatures: 6e72656b
-  m_enableExtraPadding: 0
+  m_enableExtraPadding: 1
   checkPaddingRequired: 0
   m_isRichText: 1
   m_EmojiFallbackSupport: 1
@@ -27555,7 +27555,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: -1949082166006725579, guid: 3550e582b8869bb48ae8461012cb8232, type: 2}
+  - {fileID: 3165300099492133514, guid: f442ea26f6a63a842a3d5127587efd5c, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
