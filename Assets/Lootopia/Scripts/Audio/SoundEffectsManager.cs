@@ -29,7 +29,8 @@ namespace Lootopia
         GameOver = 21,
         PanelOpen = 22,
         PanelClose = 23,
-        Parry = 24
+        Parry = 24,
+        AttackAlt = 25
     }
 
     /// <summary>
@@ -53,22 +54,26 @@ namespace Lootopia
         [SerializeField] private AudioClip playerJumpClip;
         [SerializeField] private AudioClip playerJumpAltClip;
         [SerializeField] private AudioClip playerAttackClip;
+        [SerializeField] private AudioClip playerAttackAltClip;
         [SerializeField] private AudioClip playerPowerStrikeClip;
         [SerializeField] private AudioClip playerDashClip;
         [SerializeField] private AudioClip playerHurtClip;
 
         [Header("External Monster & Boss SFX (Google Drive)")]
         [SerializeField] private AudioClip enemyHitClip;
+        [SerializeField] private AudioClip enemyDeathClip;
         [SerializeField] private AudioClip slimeAttackClip;
         [SerializeField] private AudioClip goblinAttackClip;
         [SerializeField] private AudioClip fireballLaunchClip;
         [SerializeField] private AudioClip fireballHitClip;
+        [SerializeField] private AudioClip bossHeavySlamClip;
 
         private const int PoolSize = 8;
         private AudioSource[] voicePool;
         private AudioClip[] clips;
         private float[] lastPlayTimes;
         private int jumpToggle;
+        private int attackToggle;
 
         public float MasterVolume { get; private set; } = 0.75f;
         public float SfxVolume { get; private set; } = 0.85f;
@@ -120,10 +125,17 @@ namespace Lootopia
             if (playerJumpClip != null) { clips[(int)SfxType.Jump] = playerJumpClip; ext++; }
             if (playerJumpAltClip != null) { clips[(int)SfxType.JumpAlt] = playerJumpAltClip; ext++; }
             if (playerAttackClip != null) { clips[(int)SfxType.Attack] = playerAttackClip; ext++; }
+            if (playerAttackAltClip != null) { clips[(int)SfxType.AttackAlt] = playerAttackAltClip; ext++; }
             if (playerPowerStrikeClip != null) { clips[(int)SfxType.PowerStrike] = playerPowerStrikeClip; ext++; }
             if (playerDashClip != null) { clips[(int)SfxType.Dash] = playerDashClip; ext++; }
             if (playerHurtClip != null) { clips[(int)SfxType.PlayerHurt] = playerHurtClip; ext++; }
             if (enemyHitClip != null) { clips[(int)SfxType.EnemyHit] = enemyHitClip; ext++; }
+            if (enemyDeathClip != null)
+            {
+                clips[(int)SfxType.EnemyDeath] = enemyDeathClip;
+                clips[(int)SfxType.PlayerDeath] = enemyDeathClip;
+                ext++;
+            }
             if (slimeAttackClip != null) { clips[(int)SfxType.SlimeAttack] = slimeAttackClip; ext++; }
             if (goblinAttackClip != null) { clips[(int)SfxType.GoblinAttack] = goblinAttackClip; ext++; }
             if (fireballLaunchClip != null)
@@ -135,7 +147,12 @@ namespace Lootopia
             if (fireballHitClip != null)
             {
                 clips[(int)SfxType.FireballHit] = fireballHitClip;
-                clips[(int)SfxType.BossHeavySlam] = fireballHitClip;
+                if (bossHeavySlamClip == null) clips[(int)SfxType.BossHeavySlam] = fireballHitClip;
+                ext++;
+            }
+            if (bossHeavySlamClip != null)
+            {
+                clips[(int)SfxType.BossHeavySlam] = bossHeavySlamClip;
                 ext++;
             }
             LoadedExternalClipCount = ext;
@@ -182,6 +199,15 @@ namespace Lootopia
                 jumpToggle = (jumpToggle + 1) & 1;
                 if (jumpToggle == 1) type = SfxType.JumpAlt;
             }
+            else if (type == SfxType.Attack && clips != null && clips[(int)SfxType.AttackAlt] != null)
+            {
+                attackToggle = (attackToggle + 1) & 1;
+                if (attackToggle == 1) type = SfxType.AttackAlt;
+            }
+            else if (type == SfxType.PlayerDeath && Mathf.Approximately(pitch, 1f))
+            {
+                pitch = 0.78f;
+            }
 
             if (type == SfxType.UiClick && UIClickAudioSystem.Instance != null)
             {
@@ -203,7 +229,7 @@ namespace Lootopia
             var voice = AcquireVoice(priority);
             if (voice == null) return;
 
-            float baseGain = type == SfxType.UiClick ? uiClickVolume : 1f;
+            float baseGain = GetBaseGain(type);
             float finalVol = Mathf.Clamp01(volumeScale * baseGain * SfxVolume);
             voice.priority = priority;
             voice.pitch = Mathf.Clamp(pitch, 0.55f, 1.65f);
@@ -231,6 +257,24 @@ namespace Lootopia
             return (lowestPriorityVoice != null && requestedPriority <= worstPriority) ? lowestPriorityVoice : null;
         }
 
+        private float GetBaseGain(SfxType type)
+        {
+            switch (type)
+            {
+                case SfxType.UiClick: return uiClickVolume;
+                case SfxType.Attack: return 0.78f;
+                case SfxType.AttackAlt: return 0.88f;
+                case SfxType.PowerStrike: return 0.92f;
+                case SfxType.Dash: return 0.85f;
+                case SfxType.FireballLaunch:
+                case SfxType.BossRoar: return 0.80f;
+                case SfxType.BossHeavySlam: return 0.88f;
+                case SfxType.EnemyDeath: return 0.82f;
+                case SfxType.PlayerDeath: return 0.90f;
+                default: return 1f;
+            }
+        }
+
         private static int GetPriority(SfxType type)
         {
             switch (type)
@@ -246,6 +290,7 @@ namespace Lootopia
                 case SfxType.PowerStrike:
                 case SfxType.Parry:
                 case SfxType.Attack:
+                case SfxType.AttackAlt:
                 case SfxType.Dash:
                 case SfxType.Jump:
                 case SfxType.JumpAlt:
@@ -284,6 +329,7 @@ namespace Lootopia
             clips[(int)SfxType.Jump] = CreateTone("sfx_jump", 0.14f, 280f, 620f, false);
             clips[(int)SfxType.JumpAlt] = CreateTone("sfx_jump_alt", 0.14f, 320f, 680f, false);
             clips[(int)SfxType.Attack] = CreateTone("sfx_attack", 0.10f, 520f, 180f, true);
+            clips[(int)SfxType.AttackAlt] = CreateTone("sfx_attack_alt", 0.10f, 560f, 200f, true);
             clips[(int)SfxType.EnemyHit] = CreateTone("sfx_hit", 0.10f, 220f, 95f, true);
             clips[(int)SfxType.EnemyDeath] = CreateTone("sfx_death", 0.22f, 340f, 75f, true);
             clips[(int)SfxType.Pickup] = CreateArpeggio("sfx_pickup", new[] { 587f, 880f }, 0.065f);

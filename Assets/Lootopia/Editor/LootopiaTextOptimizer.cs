@@ -13,8 +13,18 @@ namespace Lootopia.Editor
     public static class LootopiaTextOptimizer
     {
         private const string FontsDir = "Assets/Lootopia/Resources/Fonts";
-        private const string SourceFontPath = "Assets/TextMesh Pro/Fonts/LiberationSans.ttf";
-        public const string PrimaryFontAssetPath = FontsDir + "/LootopiaUI_SDF.asset";
+        private const string PixelifyStaticDir = "Assets/Fonts/PixelifySans/static";
+        private const string RegularTtfPath = PixelifyStaticDir + "/PixelifySans-Regular.ttf";
+        private const string MediumTtfPath = PixelifyStaticDir + "/PixelifySans-Medium.ttf";
+        private const string SemiBoldTtfPath = PixelifyStaticDir + "/PixelifySans-SemiBold.ttf";
+        private const string BoldTtfPath = PixelifyStaticDir + "/PixelifySans-Bold.ttf";
+        private const string FallbackSdfPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
+
+        public const string RegularFontAssetPath = FontsDir + "/PixelifySans_Regular_SDF.asset";
+        public const string MediumFontAssetPath = FontsDir + "/PixelifySans_Medium_SDF.asset";
+        public const string SemiBoldFontAssetPath = FontsDir + "/PixelifySans_SemiBold_SDF.asset";
+        public const string BoldFontAssetPath = FontsDir + "/PixelifySans_Bold_SDF.asset";
+        public const string PrimaryFontAssetPath = MediumFontAssetPath;
         public const string TitleMatAssetPath = FontsDir + "/LootopiaUI_Title.mat";
         public const string WorldMatAssetPath = FontsDir + "/LootopiaUI_World.mat";
 
@@ -28,28 +38,86 @@ namespace Lootopia.Editor
         {
             Directory.CreateDirectory(FontsDir);
 
-            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>(SourceFontPath);
-            if (sourceFont == null)
-            {
-                Debug.LogError("[LootopiaTextOptimizer] Source TTF not found at " + SourceFontPath);
-                return null;
-            }
-
             Shader sdfShader = Shader.Find("TextMeshPro/Distance Field");
-            if (sdfShader == null)
-            {
-                sdfShader = Shader.Find("TextMeshPro/Mobile/Distance Field");
-            }
+            if (sdfShader == null) sdfShader = Shader.Find("TextMeshPro/Mobile/Distance Field");
             if (sdfShader == null)
             {
                 Debug.LogError("[LootopiaTextOptimizer] TextMeshPro SDF shader not found. Import TMP Essential Resources first.");
                 return null;
             }
 
-            // Create clean 2048x2048 Dynamic SDFAA font asset (sampling 90pt, padding 9px)
-            if (AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(PrimaryFontAssetPath) != null)
+            TMP_FontAsset fallbackFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FallbackSdfPath);
+
+            TMP_FontAsset regularSdf = CreateSinglePixelifySdf(RegularTtfPath, RegularFontAssetPath, "PixelifySans_Regular_SDF", sdfShader, fallbackFont);
+            TMP_FontAsset mediumSdf = CreateSinglePixelifySdf(MediumTtfPath, MediumFontAssetPath, "PixelifySans_Medium_SDF", sdfShader, fallbackFont);
+            TMP_FontAsset semiBoldSdf = CreateSinglePixelifySdf(SemiBoldTtfPath, SemiBoldFontAssetPath, "PixelifySans_SemiBold_SDF", sdfShader, fallbackFont);
+            TMP_FontAsset boldSdf = CreateSinglePixelifySdf(BoldTtfPath, BoldFontAssetPath, "PixelifySans_Bold_SDF", sdfShader, fallbackFont);
+
+            if (regularSdf == null || mediumSdf == null || semiBoldSdf == null || boldSdf == null)
             {
-                AssetDatabase.DeleteAsset(PrimaryFontAssetPath);
+                Debug.LogError("[LootopiaTextOptimizer] Failed to generate one or more Pixelify Sans SDF font assets.");
+                return null;
+            }
+
+            // Wire fontWeightTable on Regular & Medium so rich-text <b> tags render with genuine Pixelify Sans Bold
+            WireWeightTable(regularSdf, regularSdf, mediumSdf, semiBoldSdf, boldSdf);
+            WireWeightTable(mediumSdf, regularSdf, mediumSdf, semiBoldSdf, boldSdf);
+            WireWeightTable(semiBoldSdf, regularSdf, mediumSdf, semiBoldSdf, boldSdf);
+            WireWeightTable(boldSdf, regularSdf, mediumSdf, semiBoldSdf, boldSdf);
+
+            // Title & World Material Presets built from PixelifySans_Bold_SDF atlas
+            Material boldBaseMat = boldSdf.material;
+            CreateOrUpdatePresetMaterial(TitleMatAssetPath, boldBaseMat, sdfShader, mat =>
+            {
+                mat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.04f);
+                mat.EnableKeyword("OUTLINE_ON");
+                mat.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.14f, 0.11f, 0.13f, 1f));
+                mat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.14f);
+                mat.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0.02f);
+                mat.EnableKeyword("UNDERLAY_ON");
+                mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.58f));
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.65f);
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.65f);
+                mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.10f);
+                mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.28f);
+            });
+
+            CreateOrUpdatePresetMaterial(WorldMatAssetPath, boldBaseMat, sdfShader, mat =>
+            {
+                mat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.03f);
+                mat.EnableKeyword("OUTLINE_ON");
+                mat.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.08f, 0.07f, 0.12f, 1f));
+                mat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.20f);
+                mat.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0.02f);
+                mat.EnableKeyword("UNDERLAY_ON");
+                mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.55f));
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.4f);
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.4f);
+                mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.2f);
+            });
+
+            // Set PixelifySans_Medium_SDF as project default in TMP Settings + LiberationSans SDF as global fallback
+            SetDefaultTmpFont(mediumSdf, fallbackFont);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            Debug.Log($"[LootopiaTextOptimizer] Created 4 Pixelify Sans SDF Font Assets (Regular, Medium, SemiBold, Bold; 2048x2048 SDFAA, 90pt, pad 9, fallback='{(fallbackFont != null ? fallbackFont.name : "none")}').");
+            return mediumSdf;
+        }
+
+        private static TMP_FontAsset CreateSinglePixelifySdf(string ttfPath, string assetPath, string assetName, Shader sdfShader, TMP_FontAsset fallbackFont)
+        {
+            Font sourceFont = AssetDatabase.LoadAssetAtPath<Font>(ttfPath);
+            if (sourceFont == null)
+            {
+                Debug.LogError("[LootopiaTextOptimizer] Source TTF not found at " + ttfPath);
+                return null;
+            }
+
+            if (AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(assetPath) != null)
+            {
+                AssetDatabase.DeleteAsset(assetPath);
             }
 
             TMP_FontAsset fontAsset = TMP_FontAsset.CreateFontAsset(
@@ -62,87 +130,51 @@ namespace Lootopia.Editor
                 AtlasPopulationMode.Dynamic,
                 true);
 
-            fontAsset.name = "LootopiaUI_SDF";
+            fontAsset.name = assetName;
 
-            // Configure primary SDF material for sharp readability & subtle underlay
             Material baseMat = fontAsset.material;
-            baseMat.name = "LootopiaUI_SDF Material";
+            baseMat.name = assetName + " Material";
             baseMat.shader = sdfShader;
-            baseMat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.04f);
-            baseMat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.02f);
+            baseMat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.02f);
+            baseMat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.01f);
             baseMat.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0.02f);
-            baseMat.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.10f, 0.09f, 0.12f, 0.70f));
-            baseMat.EnableKeyword("UNDERLAY_ON");
-            baseMat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.45f));
-            baseMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.35f);
-            baseMat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.35f);
-            baseMat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.05f);
-            baseMat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.25f);
+            baseMat.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.10f, 0.09f, 0.12f, 0.65f));
 
-            // Pre-populate all essential glyphs so nothing is missing at startup
             fontAsset.TryAddCharacters(PrepopulateChars, out string missingChars);
             if (!string.IsNullOrEmpty(missingChars))
             {
-                Debug.LogWarning($"[LootopiaTextOptimizer] Missing glyphs during prepopulate: '{missingChars}'");
+                Debug.Log($"[LootopiaTextOptimizer] {assetName} fallback-handled chars: '{missingChars}'");
             }
 
-            // Ensure Bilinear filtering on SDF Atlas (mandatory for smooth SDF interpolation)
+            if (fallbackFont != null)
+            {
+                if (fontAsset.fallbackFontAssetTable == null)
+                    fontAsset.fallbackFontAssetTable = new List<TMP_FontAsset>();
+                if (!fontAsset.fallbackFontAssetTable.Contains(fallbackFont))
+                    fontAsset.fallbackFontAssetTable.Add(fallbackFont);
+            }
+
             if (fontAsset.atlasTexture != null)
             {
-                fontAsset.atlasTexture.name = "LootopiaUI_SDF Atlas";
+                fontAsset.atlasTexture.name = assetName + " Atlas";
                 fontAsset.atlasTexture.filterMode = FilterMode.Bilinear;
             }
 
-            AssetDatabase.CreateAsset(fontAsset, PrimaryFontAssetPath);
-            if (fontAsset.atlasTexture != null)
-            {
-                AssetDatabase.AddObjectToAsset(fontAsset.atlasTexture, fontAsset);
-            }
-            if (fontAsset.material != null)
-            {
-                AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
-            }
-
-            // Title Material Preset (crisp smooth SDF outline + warm shadow underlay)
-            CreateOrUpdatePresetMaterial(TitleMatAssetPath, baseMat, sdfShader, mat =>
-            {
-                mat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.08f);
-                mat.EnableKeyword("OUTLINE_ON");
-                mat.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.14f, 0.11f, 0.13f, 1f));
-                mat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.16f);
-                mat.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0.02f);
-                mat.EnableKeyword("UNDERLAY_ON");
-                mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.58f));
-                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.65f);
-                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.65f);
-                mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.12f);
-                mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.30f);
-            });
-
-            // World Prompt Material Preset (high-contrast crisp SDF outline for world-space labels)
-            CreateOrUpdatePresetMaterial(WorldMatAssetPath, baseMat, sdfShader, mat =>
-            {
-                mat.SetFloat(ShaderUtilities.ID_FaceDilate, 0.06f);
-                mat.EnableKeyword("OUTLINE_ON");
-                mat.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.08f, 0.07f, 0.12f, 1f));
-                mat.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.22f);
-                mat.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0.02f);
-                mat.EnableKeyword("UNDERLAY_ON");
-                mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.55f));
-                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.4f);
-                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.4f);
-                mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.2f);
-            });
-
-            // Assign LootopiaUI_SDF as project default in TMP Settings
-            SetDefaultTmpFont(fontAsset);
-
+            AssetDatabase.CreateAsset(fontAsset, assetPath);
+            if (fontAsset.atlasTexture != null) AssetDatabase.AddObjectToAsset(fontAsset.atlasTexture, fontAsset);
+            if (fontAsset.material != null) AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
             EditorUtility.SetDirty(fontAsset);
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
-
-            Debug.Log($"[LootopiaTextOptimizer] Created {PrimaryFontAssetPath} (2048x2048 SDFAA, 90pt, pad 9, shader='{sdfShader.name}').");
             return fontAsset;
+        }
+
+        private static void WireWeightTable(TMP_FontAsset target, TMP_FontAsset reg, TMP_FontAsset med, TMP_FontAsset semi, TMP_FontAsset bold)
+        {
+            if (target == null || target.fontWeightTable == null || target.fontWeightTable.Length < 8) return;
+            target.fontWeightTable[4].regularTypeface = reg;
+            target.fontWeightTable[5].regularTypeface = med;
+            target.fontWeightTable[6].regularTypeface = semi;
+            target.fontWeightTable[7].regularTypeface = bold;
+            EditorUtility.SetDirty(target);
         }
 
         private static void CreateOrUpdatePresetMaterial(string path, Material baseMat, Shader shader, System.Action<Material> configure)
@@ -167,7 +199,7 @@ namespace Lootopia.Editor
             }
         }
 
-        private static void SetDefaultTmpFont(TMP_FontAsset fontAsset)
+        private static void SetDefaultTmpFont(TMP_FontAsset fontAsset, TMP_FontAsset fallbackFont)
         {
             var settingsGuids = AssetDatabase.FindAssets("t:TMP_Settings");
             if (settingsGuids.Length == 0) return;
@@ -180,19 +212,42 @@ namespace Lootopia.Editor
             if (prop != null)
             {
                 prop.objectReferenceValue = fontAsset;
-                so.ApplyModifiedPropertiesWithoutUndo();
-                EditorUtility.SetDirty(settings);
             }
+            var fbProp = so.FindProperty("m_fallbackFontAssets");
+            if (fbProp != null && fallbackFont != null)
+            {
+                bool found = false;
+                for (int i = 0; i < fbProp.arraySize; i++)
+                {
+                    if (fbProp.GetArrayElementAtIndex(i).objectReferenceValue == fallbackFont) { found = true; break; }
+                }
+                if (!found)
+                {
+                    int idx = fbProp.arraySize;
+                    fbProp.InsertArrayElementAtIndex(idx);
+                    fbProp.GetArrayElementAtIndex(idx).objectReferenceValue = fallbackFont;
+                }
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(settings);
         }
 
         [MenuItem("Lootopia/6. Run Global Text Audit & Optimize")]
         public static string RunGlobalAuditAndOptimize()
         {
-            TMP_FontAsset primaryFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(PrimaryFontAssetPath);
-            if (primaryFont == null)
+            TMP_FontAsset regularFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(RegularFontAssetPath);
+            TMP_FontAsset mediumFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(MediumFontAssetPath);
+            TMP_FontAsset semiBoldFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(SemiBoldFontAssetPath);
+            TMP_FontAsset boldFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(BoldFontAssetPath);
+            if (regularFont == null || mediumFont == null || semiBoldFont == null || boldFont == null)
             {
-                primaryFont = GenerateOrUpdateSdfFontAsset();
+                GenerateOrUpdateSdfFontAsset();
+                regularFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(RegularFontAssetPath);
+                mediumFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(MediumFontAssetPath);
+                semiBoldFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(SemiBoldFontAssetPath);
+                boldFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(BoldFontAssetPath);
             }
+            TMP_FontAsset primaryFont = mediumFont;
 
             string originalScenePath = EditorSceneManager.GetActiveScene().path;
             var sb = new StringBuilder();
@@ -246,9 +301,14 @@ namespace Lootopia.Editor
                     {
                         sTmp++;
                         totalTmp++;
-                        if (tmp.font != primaryFont)
+                        TMP_FontAsset targetFont = ResolvePixelifyVariantForTmp(tmp, regularFont, mediumFont, semiBoldFont, boldFont);
+                        if (tmp.font != targetFont)
                         {
-                            tmp.font = primaryFont;
+                            tmp.font = targetFont;
+                            if ((tmp.fontStyle & FontStyles.Bold) != 0 && (targetFont == boldFont || targetFont == semiBoldFont))
+                            {
+                                tmp.fontStyle &= ~FontStyles.Bold;
+                            }
                             dirty = true;
                             optimizedCount++;
                         }
@@ -302,6 +362,19 @@ namespace Lootopia.Editor
             string report = sb.ToString();
             Debug.Log(report);
             return report;
+        }
+
+        private static TMP_FontAsset ResolvePixelifyVariantForTmp(
+            TMP_Text tmp, TMP_FontAsset reg, TMP_FontAsset med, TMP_FontAsset semi, TMP_FontAsset bold)
+        {
+            string n = tmp.name.ToLowerInvariant();
+            if (tmp is TextMeshPro || n.Contains("title") || n.Contains("logo") || n.Contains("header") || tmp.fontSize >= 32f)
+                return bold;
+            if (tmp.GetComponentInParent<Button>() != null || n.Contains("btn") || n.Contains("sub") || n.Contains("score") || n.Contains("lumen") || n.Contains("rank"))
+                return semi;
+            if (n.Contains("body") || n.Contains("desc") || n.Contains("note") || n.Contains("credits"))
+                return reg;
+            return med;
         }
     }
 
