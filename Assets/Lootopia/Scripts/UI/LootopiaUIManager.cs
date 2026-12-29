@@ -133,6 +133,16 @@ namespace Lootopia
         private Button bossGateBuyBtn;
         private TextMeshProUGUI bossGateBuyBtnText;
 
+        // In-Game Phone UI (GTA V-inspired bottom-right slide-up smartphone)
+        private GameObject phonePanel;
+        private RectTransform phoneRect;
+        private Coroutine phoneAnimRoutine;
+        private bool openedAppFromPhone;
+        private bool isPhoneVisible;
+        private static readonly Vector2 PhoneShownPos = new Vector2(-28f, 24f);
+        private static readonly Vector2 PhoneHiddenPos = new Vector2(-28f, -620f);
+        private const float PhoneSlideDuration = 0.22f;
+
         // Boss HUD Bar (Top-Center retro pixel-art Boss HP bar — shown only during active Boss fight)
         private GameObject bossHudBar;
         private Image bossHudFill;
@@ -434,17 +444,33 @@ namespace Lootopia
                 if (activePanel == UIPanelType.GameOver || activePanel == UIPanelType.Victory) return;
                 gsm.Sfx?.Play(SfxType.UiClick);
                 LootopiaInputManager.Instance?.SuppressGameplayInputBriefly(0.16f);
-                if (activePanel == UIPanelType.Settings)
+
+                if (escPressed || padStartPressed)
                 {
-                    gsm.UIState.OpenPanel(UIPanelType.Pause);
+                    // ESC toggles In-Game Phone: closed -> open Phone (slide-up); open Phone or any App -> close all (slide-down)
+                    if (activePanel == UIPanelType.None)
+                    {
+                        openedAppFromPhone = false;
+                        gsm.UIState.OpenPanel(UIPanelType.Phone);
+                    }
+                    else
+                    {
+                        openedAppFromPhone = false;
+                        gsm.UIState.CloseAll();
+                    }
                 }
-                else if (activePanel != UIPanelType.None)
+                else if (padCancelPressed)
                 {
-                    gsm.UIState.CloseAll();
-                }
-                else if (escPressed || padStartPressed)
-                {
-                    gsm.UIState.OpenPanel(UIPanelType.Pause);
+                    // Gamepad B / Back: inside an app opened from Phone -> return to Phone home; otherwise close all
+                    if (openedAppFromPhone && activePanel != UIPanelType.Phone && activePanel != UIPanelType.None)
+                    {
+                        gsm.UIState.OpenPanel(UIPanelType.Phone);
+                    }
+                    else
+                    {
+                        openedAppFromPhone = false;
+                        gsm.UIState.CloseAll();
+                    }
                 }
             }
             else if (!endOrRespawn && activePanel == UIPanelType.Settings)
@@ -749,6 +775,8 @@ namespace Lootopia
         private void HandlePanelChanged(UIPanelType active)
         {
             bool any = active != UIPanelType.None;
+            bool isPhoneOnly = active == UIPanelType.Phone;
+            bool showModalBackdrop = any && !isPhoneOnly;
             if (active != lastOpenedPanel)
             {
                 if (lastOpenedPanel == UIPanelType.None && any && active != UIPanelType.Victory && active != UIPanelType.GameOver)
@@ -763,12 +791,24 @@ namespace Lootopia
             }
             if (backgroundBlur != null)
             {
-                backgroundBlur.SetBlurActive(any);
+                backgroundBlur.SetBlurActive(showModalBackdrop);
             }
             else if (modalBackdrop != null)
             {
-                modalBackdrop.SetActive(any);
+                modalBackdrop.SetActive(showModalBackdrop);
             }
+            if (any)
+            {
+                Cursor.visible = true;
+                Cursor.lockState = CursorLockMode.None;
+            }
+            else
+            {
+                openedAppFromPhone = false;
+            }
+
+            SetPhoneVisible(isPhoneOnly);
+
             if (inventoryPanel != null) inventoryPanel.SetActive(active == UIPanelType.Inventory);
             if (walletPanel != null) walletPanel.SetActive(active == UIPanelType.Wallet);
             if (exchangePanel != null) exchangePanel.SetActive(active == UIPanelType.Exchange);
@@ -868,6 +908,7 @@ namespace Lootopia
                 case UIPanelType.GameOver: return gameOverPanel;
                 case UIPanelType.Victory: return victoryPanel;
                 case UIPanelType.BossGate: return bossGatePanel;
+                case UIPanelType.Phone: return phonePanel;
                 default: return null;
             }
         }
@@ -904,6 +945,9 @@ namespace Lootopia
                     preferred = bossGateBuyBtn != null && bossGateBuyBtn.IsInteractable()
                         ? (Selectable)bossGateBuyBtn
                         : container.transform.Find("BossGateCancelBtn")?.GetComponent<Selectable>();
+                    break;
+                case UIPanelType.Phone:
+                    preferred = container.transform.Find("PhoneApp_Shop")?.GetComponent<Selectable>();
                     break;
             }
 
@@ -1313,6 +1357,7 @@ namespace Lootopia
             BuildGameOverPanel();
             BuildVictoryPanel();
             BuildBossGatePanel();
+            BuildPhonePanel();
             BuildModalControllerFooter();
             BuildBossTransitionOverlays();
         }
@@ -1432,22 +1477,16 @@ namespace Lootopia
             // --- SKILL HUD BAR (Below StatusCard, non-overlapping with HP bar, ToastBanner, or gameplay road) ---
             BuildSkillHudBar(hudRoot.transform);
 
-            // --- TOP-RIGHT ACTION DOCK (All >9.8:1 WCAG AAA contrast) + MARKET NEWS TICKER ---
-            float rx = -18f;
-            var btnPause = CreateHudActionBtn(hudRoot.transform, "BtnPause", "Pause", panelNavy, iconExit, InkLight, ref rx, 128f, () => ToggleFromHud(UIPanelType.Pause));
-            hudPauseBtnText = btnPause.GetComponentInChildren<TextMeshProUGUI>();
-            var btnEdu = CreateHudActionBtn(hudRoot.transform, "BtnEdu", "Edukasi [H]", panelPeach, iconEdu, InkDark, ref rx, 158f, () => ToggleFromHud(UIPanelType.Education));
-            hudEduBtnText = btnEdu.GetComponentInChildren<TextMeshProUGUI>();
-            var btnExch = CreateHudActionBtn(hudRoot.transform, "BtnExchange", "Exchange [X]", panelMint, iconExchange, InkDark, ref rx, 168f, () => ToggleFromHud(UIPanelType.Exchange));
-            hudExchBtnText = btnExch.GetComponentInChildren<TextMeshProUGUI>();
-            BindBtnLoc(CreateHudActionBtn(hudRoot.transform, "BtnWallet", "Wallet", panelGold, iconWallet, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Wallet)), "hud_btn_wallet");
-            var btnInv = CreateHudActionBtn(hudRoot.transform, "BtnInv", "Tas [I]", panelCyan, iconBag, InkDark, ref rx, 126f, () => ToggleFromHud(UIPanelType.Inventory));
-            hudInvBtnText = btnInv.GetComponentInChildren<TextMeshProUGUI>();
+            // --- TOP-RIGHT MARKET NEWS TICKER (Old top-right HUD nav buttons replaced by In-Game Phone [ESC]) ---
+            hudPauseBtnText = null;
+            hudEduBtnText = null;
+            hudExchBtnText = null;
+            hudInvBtnText = null;
 
-            // Sleek News Pill right beneath action dock (bilingual wrap + auto-size so long headlines never clip)
             var newsPill = CreateSlicedPanel(hudRoot.transform, "MarketNewsPill",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(rx + 10f, -114f), new Vector2(-18f, -68f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-620f, -64f), new Vector2(-18f, -18f),
                 FallbackSprite(panelPeach, panelCream));
+            LootopiaUIDesignSystem.AddWindowShadow(newsPill);
             CreateIcon(newsPill.transform, "MailIcon", iconMail,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, -13f), new Vector2(36f, 13f));
             newsText = CreateTmpText(newsPill.transform, "NewsText", "Berita Pasar: ...", LootopiaTextStyle.Caption, 16.5f, InkDark, TextAlignmentOptions.MidlineLeft,
@@ -1789,7 +1828,14 @@ namespace Lootopia
                 UIButtonClickSfx.Attach(btn);
                 btn.onClick.AddListener(() =>
                 {
-                    gsm?.UIState?.CloseAll();
+                    if (openedAppFromPhone)
+                    {
+                        gsm?.UIState?.OpenPanel(UIPanelType.Phone);
+                    }
+                    else
+                    {
+                        gsm?.UIState?.CloseAll();
+                    }
                 });
             }
 
@@ -2409,6 +2455,150 @@ namespace Lootopia
             BindBtnLoc(cancelBtn, "boss_gate_cancel_btn");
 
             bossGatePanel.SetActive(false);
+        }
+
+        private void BuildPhonePanel()
+        {
+            // GTA V-inspired pixel-art smartphone anchored bottom-right (exact 7x integer scale of 48x80 Pause.aseprite)
+            phonePanel = new GameObject("InGamePhone");
+            phonePanel.transform.SetParent(transform, false);
+            phoneRect = phonePanel.AddComponent<RectTransform>();
+            phoneRect.anchorMin = new Vector2(1f, 0f);
+            phoneRect.anchorMax = new Vector2(1f, 0f);
+            phoneRect.pivot = new Vector2(1f, 0f);
+            phoneRect.sizeDelta = new Vector2(336f, 560f);
+            phoneRect.anchoredPosition = PhoneHiddenPos;
+
+            var shellImg = phonePanel.AddComponent<Image>();
+            Sprite phoneShell = Resources.Load<Sprite>("UI/phone_shell");
+            if (phoneShell != null)
+            {
+                shellImg.sprite = phoneShell;
+                shellImg.type = Image.Type.Simple;
+                shellImg.preserveAspect = true;
+            }
+            else
+            {
+                shellImg.sprite = FallbackSprite(panelTeal, panelSprite);
+                shellImg.type = Image.Type.Sliced;
+            }
+            LootopiaUIDesignSystem.AddWindowShadow(phonePanel);
+
+            // 6 Pixel-Art App Tiles (3 columns x 2 rows) positioned inside the cream screen below the pink header
+            (string objName, string locKey, Sprite icon, UIPanelType target)[] apps =
+            {
+                ("PhoneApp_Shop",     "phone_app_shop",     FallbackSprite(iconBag, iconCoin),      UIPanelType.Inventory),
+                ("PhoneApp_Wallet",   "phone_app_wallet",   FallbackSprite(iconWallet, iconCoin),   UIPanelType.Wallet),
+                ("PhoneApp_Exchange", "phone_app_exchange", FallbackSprite(iconExchange, iconCoin), UIPanelType.Exchange),
+                ("PhoneApp_Guide",    "phone_app_guide",    FallbackSprite(iconEdu, iconMail),      UIPanelType.Education),
+                ("PhoneApp_Settings", "phone_app_settings", FallbackSprite(iconSettings, iconCoin), UIPanelType.Settings),
+                ("PhoneApp_Pause",    "phone_app_pause",    FallbackSprite(iconExit, iconSettings), UIPanelType.Pause)
+            };
+
+            const float startX = 24f;
+            const float startY = -152f;
+            const float tileW = 90f;
+            const float tileH = 104f;
+            const float gapX = 9f;
+            const float gapY = 14f;
+
+            for (int i = 0; i < apps.Length; i++)
+            {
+                int col = i % 3;
+                int row = i / 3;
+                float x = startX + col * (tileW + gapX);
+                float yTop = startY - row * (tileH + gapY);
+                var app = apps[i];
+
+                var tileGo = CreateSlicedPanel(phonePanel.transform, app.objName,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(x, yTop - tileH), new Vector2(x + tileW, yTop),
+                    LootopiaUIDesignSystem.CardPinkFrame);
+
+                var btn = tileGo.AddComponent<Button>();
+                ApplyButtonColorBlock(btn);
+                MenuButtonPolish.Attach(btn);
+                UIButtonClickSfx.Attach(btn);
+
+                CreateIcon(tileGo.transform, "AppIcon", app.icon,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                    new Vector2(-21f, -56f), new Vector2(21f, -14f));
+
+                var lbl = CreateTmpText(tileGo.transform, "AppLabel", app.locKey,
+                    LootopiaTextStyle.Button, 13.5f, InkDark, TextAlignmentOptions.Center,
+                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(4f, 8f), new Vector2(-4f, 34f));
+                lbl.textWrappingMode = TextWrappingModes.NoWrap;
+                lbl.enableAutoSizing = true;
+                lbl.fontSizeMin = 10.5f;
+                lbl.fontSizeMax = 13.5f;
+                BindLoc(lbl, app.locKey);
+
+                UIPanelType targetPanel = app.target;
+                btn.onClick.AddListener(() => OpenAppFromPhone(targetPanel));
+            }
+
+            // Bottom BACK button inside cream screen (closes Phone with slide-down)
+            var backBtn = CreatePocketButton(phonePanel.transform, "PhoneBackBtn", "BACK", 17f,
+                LootopiaUIDesignSystem.ListSelectedPink, LootopiaUIDesignSystem.InkLight,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(36f, 66f), new Vector2(-36f, 112f), () =>
+                {
+                    openedAppFromPhone = false;
+                    gsm?.UIState?.CloseAll();
+                });
+            BindBtnLoc(backBtn, "phone_back");
+
+            isPhoneVisible = false;
+            phonePanel.SetActive(false);
+        }
+
+        private void OpenAppFromPhone(UIPanelType target)
+        {
+            if (gsm == null || gsm.UIState == null) return;
+            openedAppFromPhone = true;
+            gsm.UIState.OpenPanel(target);
+        }
+
+        private void SetPhoneVisible(bool show)
+        {
+            if (phonePanel == null || phoneRect == null) return;
+            if (isPhoneVisible == show && phoneAnimRoutine == null)
+            {
+                if (show) phonePanel.SetActive(true);
+                return;
+            }
+            isPhoneVisible = show;
+            if (phoneAnimRoutine != null) StopCoroutine(phoneAnimRoutine);
+            phoneAnimRoutine = StartCoroutine(AnimatePhoneRoutine(show));
+        }
+
+        private IEnumerator AnimatePhoneRoutine(bool show)
+        {
+            if (show)
+            {
+                phonePanel.SetActive(true);
+                phonePanel.transform.SetAsLastSibling();
+            }
+
+            Vector2 fromPos = phoneRect.anchoredPosition;
+            Vector2 toPos = show ? PhoneShownPos : PhoneHiddenPos;
+            float elapsed = 0f;
+
+            while (elapsed < PhoneSlideDuration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / PhoneSlideDuration);
+                // Cubic ease-out on slide-up (responsive GTA V feel), cubic ease-in on slide-down
+                float eased = show ? (1f - Mathf.Pow(1f - t, 3f)) : (t * t * t);
+                phoneRect.anchoredPosition = Vector2.LerpUnclamped(fromPos, toPos, eased);
+                yield return null;
+            }
+
+            phoneRect.anchoredPosition = toPos;
+            if (!show)
+            {
+                phonePanel.SetActive(false);
+            }
+            phoneAnimRoutine = null;
         }
 
         private void BuildSettingsPanel()

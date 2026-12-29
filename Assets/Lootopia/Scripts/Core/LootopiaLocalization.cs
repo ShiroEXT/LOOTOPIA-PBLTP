@@ -433,7 +433,16 @@ namespace Lootopia
             { "boss_gate_need_key", ("Gerbang Boss Arena terkunci! Beli Dragonseal Key ({0:0} LMN) di Toko [I] → UPGRADE / BELI.", "Boss Arena Gate is locked! Buy Dragonseal Key ({0:0} LMN) in Shop [I] → UPGRADE / BUY.") },
             { "boss_gate_has_key_hint", ("Anda membawa Dragonseal Key! Tekan [E] untuk membuka Gerbang Boss Arena.", "You carry the Dragonseal Key! Press [E] to unlock the Boss Arena Gate.") },
             { "boss_gate_prompt_use_key", ("[E] Gunakan Dragonseal Key", "[E] Use Dragonseal Key") },
-            { "boss_gate_prompt_need_key", ("Terkunci — Beli Dragonseal Key di Toko [I]", "Locked — Buy Dragonseal Key in Shop [I]") }
+            { "boss_gate_prompt_need_key", ("Terkunci — Beli Dragonseal Key di Toko [I]", "Locked — Buy Dragonseal Key in Shop [I]") },
+
+            // In-Game Phone UI
+            { "phone_app_shop", ("Toko", "Shop") },
+            { "phone_app_wallet", ("Wallet", "Wallet") },
+            { "phone_app_exchange", ("Exchange", "Exchange") },
+            { "phone_app_guide", ("Panduan", "Guide") },
+            { "phone_app_settings", ("Setelan", "Settings") },
+            { "phone_app_pause", ("Pause", "Pause") },
+            { "phone_back", ("KEMBALI", "BACK") }
         };
     }
 }

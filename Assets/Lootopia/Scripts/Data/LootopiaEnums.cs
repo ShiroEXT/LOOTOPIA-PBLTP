@@ -53,7 +53,8 @@ namespace Lootopia
         Settings = 7,
         GameOver = 8,
         Victory = 9,
-        BossGate = 11
+        BossGate = 11,
+        Phone = 12
     }
 
     /// <summary>
